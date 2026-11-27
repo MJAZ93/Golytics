@@ -2,3 +2,4 @@
 /replay/
 *.env
 state.json
+/internal/embedded/bin/alwaysdevops-*

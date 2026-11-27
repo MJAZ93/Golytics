@@ -27,6 +27,16 @@ func (e *Engine) fpBlock(f *FP, label string, from, to time.Time) block {
 	if len(f.Paths) > 0 {
 		meta = append(meta, "Onde olhar: "+strings.Join(f.Paths, ", "))
 	}
+	if f.Regressions > 0 || f.FirstVersion != "" {
+		st := "Versões: primeira " + or(f.FirstVersion, "?") + ", última " + or(f.LastVersion, "?")
+		if f.Regressions > 0 {
+			st += fmt.Sprintf(" · voltou %d× depois de corrigido (antes: %s)", f.Regressions, or(f.FixedVersion, "?"))
+		}
+		meta = append(meta, st)
+	}
+	if f.Note != "" {
+		meta = append(meta, "Nota: "+f.Note)
+	}
 	return block{title: f.Title, label: label, meta: meta, paste: e.pasteFP(f, n)}
 }
 

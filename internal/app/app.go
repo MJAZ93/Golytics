@@ -18,6 +18,7 @@ import (
 	"github.com/MJAZ93/AlwaysDevOPS/internal/mail"
 	"github.com/MJAZ93/AlwaysDevOPS/internal/probe"
 	"github.com/MJAZ93/AlwaysDevOPS/internal/source"
+	"github.com/MJAZ93/AlwaysDevOPS/internal/store"
 	"github.com/MJAZ93/AlwaysDevOPS/internal/triage"
 )
 
@@ -34,7 +35,12 @@ func Run(cfgPath string) error {
 		return err
 	}
 	sender := &mail.Sender{SMTP: smtp, Spool: filepath.Join(cfg.StateDir, "spool"), Logf: log.Printf}
-	st, err := triage.LoadState(cfg.StateDir)
+	db, err := store.Open(cfg.StateDir)
+	if err != nil {
+		return fmt.Errorf("state: %w", err)
+	}
+	defer db.Close()
+	st, err := db.Load()
 	if err != nil {
 		return fmt.Errorf("state: %w", err)
 	}
@@ -55,7 +61,7 @@ func Run(cfgPath string) error {
 		eng.Quiet = false
 		log.Printf("history: %d records, %d fingerprints; sending the initial inventory", n, len(st.FPs))
 		eng.Inventory(now.Add(-seedWindow), now)
-		if err := st.Save(cfg.StateDir); err != nil {
+		if err := db.Save(st); err != nil {
 			return err
 		}
 	}
@@ -83,7 +89,7 @@ func Run(cfgPath string) error {
 				eng.Observe(r)
 			}
 			log.Printf("stopping; saving state")
-			return st.Save(cfg.StateDir)
+			return db.Save(st)
 		case e := <-entries:
 			for _, r := range joiner.Add(e) {
 				eng.Observe(r)
@@ -105,7 +111,8 @@ func Run(cfgPath string) error {
 			eng.Tick(now)
 			if now.Sub(lastSave) >= time.Minute {
 				lastSave = now
-				if err := st.Save(cfg.StateDir); err != nil {
+				applyCommands(db, eng)
+				if err := db.Save(st); err != nil {
 					log.Printf("state: %v", err)
 				}
 				if retrying.CompareAndSwap(false, true) {
@@ -248,7 +255,30 @@ func Replay(cfgPath string, since, warmup time.Duration, outDir string) error {
 	for _, w := range written {
 		fmt.Println("  " + w)
 	}
-	return st.Save(outDir)
+	db, err := store.Open(outDir)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	return db.Save(st)
+}
+
+// applyCommands runs what the CLI left in the commands table (alwaysdevops fixed/reopen/note).
+func applyCommands(db *store.Store, eng *triage.Engine) {
+	cmds, err := db.PendingCommands()
+	if err != nil {
+		log.Printf("commands: %v", err)
+		return
+	}
+	for _, c := range cmds {
+		err := eng.Apply(c)
+		if err != nil {
+			log.Printf("command %s %s: %v", c.Kind, c.Problem, err)
+		} else {
+			log.Printf("command %s %s applied", c.Kind, c.Problem)
+		}
+		db.DoneCommand(c.ID, err)
+	}
 }
 
 // Check loads the config and runs each probe once.

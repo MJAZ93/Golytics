@@ -33,6 +33,48 @@ type FP struct {
 	MailedAt  int           `json:"mailed_total,omitempty"` // Total when last mailed
 	Resolved  time.Time     `json:"resolved,omitempty"`     // zero while open
 	Reopened  bool          `json:"reopened,omitempty"`
+
+	// follow-up
+	Status       string    `json:"status,omitempty"` // see Status* constants
+	FirstVersion string    `json:"first_version,omitempty"`
+	LastVersion  string    `json:"last_version,omitempty"`
+	FixedVersion string    `json:"fixed_version,omitempty"` // the deploy after which it stopped
+	FixedAt      time.Time `json:"fixed_at,omitempty"`      // marked or deployed: waiting since
+	Note         string    `json:"note,omitempty"`
+	Regressions  int       `json:"regressions,omitempty"`
+	BackAfterFix bool      `json:"back_after_fix,omitempty"` // reopened after being (marked) fixed: urgent
+	AwaitDeploy  bool      `json:"await_deploy,omitempty"`   // marked fixed: the clock starts at the next deploy
+}
+
+// Problem states.
+const (
+	StatusOpen    = "open"    // happening (or happened and nobody said anything yet)
+	StatusPending = "pending" // marked fixed, or a deploy came after it: waiting to confirm
+	StatusFixed   = "fixed"   // confirmed: did not come back long enough after the fix/deploy
+	StatusQuiet   = "quiet"   // stopped by itself (no deploy, nobody marked it)
+)
+
+// Event is one line of a problem's history (stored in the timeline table).
+type Event struct {
+	Problem string    `json:"problem"`
+	At      time.Time `json:"at"`
+	Kind    string    `json:"kind"` // new, mailed, back, deploy, marked_fixed, fixed, quiet, reopened, note
+	Detail  string    `json:"detail,omitempty"`
+}
+
+// Deploy is a version seen for the first time by the health probe.
+type Deploy struct {
+	Version string    `json:"version"`
+	At      time.Time `json:"at"`
+}
+
+// Command is an instruction from the CLI (alwaysdevops fixed/reopen/note), applied by the service.
+type Command struct {
+	ID      int64
+	Problem string
+	Kind    string // fixed, reopen, note
+	Note    string
+	At      time.Time
 }
 
 func (f *FP) countSince(from, to time.Time) int {
@@ -88,6 +130,10 @@ type State struct {
 	StartedAt  time.Time                  `json:"started_at,omitempty"`
 	Restarts   []time.Time                `json:"restarts,omitempty"`
 	Day        Day                        `json:"day"`
+	Deploys    []Deploy                   `json:"deploys,omitempty"`
+
+	// Events not yet written to the database (the store drains it on save).
+	Events []Event `json:"-"`
 }
 
 func NewState() *State {

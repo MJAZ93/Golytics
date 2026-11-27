@@ -176,8 +176,12 @@ func logfileCheck(p config.Probe, r *triage.ProbeResult) {
 	b, _ := io.ReadAll(f)
 	lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
 	lastOK, lastErr := -1, -1
+	if p.OKRe == nil {
+		// no "good line" pattern: the last run is the last few lines
+		lastOK = len(lines) - 6
+	}
 	for i, l := range lines {
-		if p.OKRe.MatchString(l) {
+		if p.OKRe != nil && p.OKRe.MatchString(l) {
 			lastOK = i
 		}
 		if p.ErrorRe != nil && p.ErrorRe.MatchString(l) {
@@ -192,7 +196,7 @@ func logfileCheck(p config.Probe, r *triage.ProbeResult) {
 	switch {
 	case lastErr > lastOK:
 		r.OK, r.Title = false, p.Name+": a última execução falhou"
-	case lastOK < 0:
+	case lastOK < 0 && p.OKRe != nil:
 		r.OK, r.Title = false, p.Name+": nenhuma execução com sucesso no ficheiro"
 	case p.MaxAge.Duration > 0 && time.Since(st.ModTime()) > p.MaxAge.Duration:
 		r.OK, r.Title = false, fmt.Sprintf("%s: não corre há %s", p.Name, time.Since(st.ModTime()).Round(time.Hour))

@@ -1,11 +1,5 @@
 // AlwaysDevOPS — reads a project's production logs, triages them and e-mails what needs doing,
 // each problem ready to paste into a Claude session. It never changes code or the server.
-//
-//	alwaysdevops run        -config /etc/alwaysdevops/mavonela.json
-//	alwaysdevops replay     -config mavonela.json -since 7d [-warmup 1d] [-out ./replay]
-//	alwaysdevops check      -config mavonela.json
-//	alwaysdevops test-email -config mavonela.json
-//	alwaysdevops status     -config mavonela.json
 package main
 
 import (
@@ -13,109 +7,191 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"sort"
+	"strings"
 	"time"
 	_ "time/tzdata" // timezones even on a server without tzdata
 
 	"github.com/MJAZ93/AlwaysDevOPS/internal/app"
+	"github.com/MJAZ93/AlwaysDevOPS/internal/cli"
 	"github.com/MJAZ93/AlwaysDevOPS/internal/config"
-	"github.com/MJAZ93/AlwaysDevOPS/internal/triage"
+	"github.com/MJAZ93/AlwaysDevOPS/internal/setup"
 )
 
 var version = "dev"
 
-func main() {
-	log.SetFlags(0) // journald adds the time
-	if len(os.Args) < 2 {
-		usage()
-	}
-	cmd := os.Args[1]
-	fs := flag.NewFlagSet(cmd, flag.ExitOnError)
-	cfgPath := fs.String("config", "/etc/alwaysdevops/config.json", "project config (JSON)")
-	since := fs.String("since", "7d", "replay: how far back")
-	warmup := fs.String("warmup", "0", "replay: read this first part silently and sum it up in one inventory mail")
-	out := fs.String("out", "./replay", "replay: where to write the mails")
-	fs.Parse(os.Args[2:])
+const usage = `AlwaysDevOPS — vigia os logs de produção e envia por e-mail o que há para fazer.
 
-	var err error
+No seu computador
+  alwaysdevops install SERVIDOR        instala num servidor (SSH) e abre o assistente lá
+  alwaysdevops on SERVIDOR COMANDO…    corre um comando no servidor (ex.: on edm status)
+
+No servidor
+  sudo alwaysdevops setup              assistente: novo projecto, reconfigurar, actualizar
+  alwaysdevops ls                      projectos neste servidor
+  alwaysdevops status [PROJ]           problemas por estado (aberto, voltou, corrigido…)
+  alwaysdevops show [PROJ] ID          um problema: histórico e o bloco para o Claude
+  alwaysdevops fixed [PROJ] ID [NOTA]  marcar como corrigido (confirma depois do deploy)
+  alwaysdevops reopen [PROJ] ID        reabrir
+  alwaysdevops note [PROJ] ID NOTA     guardar uma nota
+  alwaysdevops silence [PROJ] ID [POR] deixar de avisar sobre este problema
+  alwaysdevops logs [PROJ]             o que o serviço está a fazer
+  alwaysdevops test-email [PROJ]       enviar um e-mail de teste
+  alwaysdevops check [PROJ]            validar a config e correr as sondas uma vez
+  alwaysdevops replay -config F -since 7d [-warmup 2d] [-out DIR]
+                                       o que teria enviado (não envia nada)
+  alwaysdevops run -config F           o serviço (usado pelo systemd)
+
+PROJ pode ficar de fora quando só há um projecto no servidor.`
+
+func main() {
+	if len(os.Args) < 2 {
+		fmt.Println(usage)
+		os.Exit(2)
+	}
+	cmd, args := os.Args[1], os.Args[2:]
+	if err := dispatch(cmd, args); err != nil {
+		fmt.Fprintln(os.Stderr, "✗ "+err.Error())
+		os.Exit(1)
+	}
+}
+
+func dispatch(cmd string, args []string) error {
 	switch cmd {
+	case "install":
+		if len(args) < 1 {
+			return fmt.Errorf("alwaysdevops install SERVIDOR")
+		}
+		return cli.Install(args[0], args[1:])
+	case "on":
+		if len(args) < 2 {
+			return fmt.Errorf("alwaysdevops on SERVIDOR COMANDO…")
+		}
+		return cli.On(args[0], args[1:])
+	case "setup":
+		fs := flag.NewFlagSet("setup", flag.ExitOnError)
+		var o setup.Options
+		fs.BoolVar(&o.DryRun, "dry-run", false, "detect and show the config; install nothing")
+		fs.StringVar(&o.Service, "service", "", "systemd unit to watch")
+		fs.StringVar(&o.Email, "email", "", "recipients, comma separated")
+		fs.StringVar(&o.Name, "name", "", "project name")
+		fs.BoolVar(&o.Yes, "yes", false, "ask nothing (needs -service and -email)")
+		fs.Parse(args)
+		return setup.Wizard(o)
 	case "run":
+		fs := flag.NewFlagSet("run", flag.ExitOnError)
+		c := fs.String("config", "", "config file")
+		fs.Parse(args)
+		log.SetFlags(0) // journald adds the time
 		log.Printf("AlwaysDevOPS %s", version)
-		err = app.Run(*cfgPath)
+		return app.Run(*c)
 	case "replay":
-		var s, w time.Duration
-		if s, err = config.ParseDuration(*since); err == nil {
-			if *warmup != "0" {
-				w, err = config.ParseDuration(*warmup)
+		fs := flag.NewFlagSet("replay", flag.ExitOnError)
+		c := fs.String("config", "", "config file")
+		since := fs.String("since", "7d", "how far back")
+		warmup := fs.String("warmup", "0", "read this first part silently, then one inventory mail")
+		out := fs.String("out", "./replay", "where to write the mails")
+		fs.Parse(args)
+		s, err := config.ParseDuration(*since)
+		if err != nil {
+			return err
+		}
+		var w time.Duration
+		if *warmup != "0" {
+			if w, err = config.ParseDuration(*warmup); err != nil {
+				return err
 			}
 		}
-		if err == nil {
-			err = app.Replay(*cfgPath, s, w, *out)
+		return app.Replay(*c, s, w, *out)
+	case "ls":
+		return cli.Ls()
+	case "status", "logs", "check", "test-email":
+		proj := ""
+		if len(args) > 0 {
+			proj = args[0]
 		}
-	case "check":
-		err = app.Check(*cfgPath)
-	case "test-email":
-		if err = app.TestEmail(*cfgPath); err == nil {
-			fmt.Println("sent")
+		if cmd == "check" || cmd == "test-email" {
+			proj = flagConfig(args, proj)
 		}
-	case "status":
-		err = status(*cfgPath)
-	case "version":
+		p, err := cli.Resolve(proj)
+		if err != nil {
+			return err
+		}
+		switch cmd {
+		case "status":
+			return cli.Status(p)
+		case "logs":
+			return cli.Logs(p)
+		case "check":
+			cli.LoadEnv(p)
+			return app.Check(p)
+		default:
+			cli.LoadEnv(p)
+			if err := app.TestEmail(p); err != nil {
+				return err
+			}
+			fmt.Println("✓ enviado")
+			return nil
+		}
+	case "show", "fixed", "reopen", "note", "silence":
+		proj, id, rest, err := projectAndID(args)
+		if err != nil {
+			return fmt.Errorf("alwaysdevops %s [PROJ] ID: %w", cmd, err)
+		}
+		p, err := cli.Resolve(proj)
+		if err != nil {
+			return err
+		}
+		note := strings.Join(rest, " ")
+		switch cmd {
+		case "show":
+			return cli.Show(p, id)
+		case "silence":
+			return cli.Silence(p, id, note)
+		case "note":
+			if note == "" {
+				return fmt.Errorf("escreva a nota")
+			}
+		}
+		return cli.Command(p, cmd, id, note)
+	case "version", "-v", "--version":
 		fmt.Println(version)
-	default:
-		usage()
+		return nil
+	case "help", "-h", "--help":
+		fmt.Println(usage)
+		return nil
 	}
-	if err != nil {
-		log.Fatalf("%s: %v", cmd, err)
-	}
+	fmt.Println(usage)
+	return fmt.Errorf("comando desconhecido: %s", cmd)
 }
 
-func status(cfgPath string) error {
-	cfg, err := config.Load(cfgPath)
-	if err != nil {
-		return err
-	}
-	st, err := triage.LoadState(cfg.StateDir)
-	if err != nil {
-		return err
-	}
-	fmt.Printf("version %s · started %s · %d fingerprints\n", st.Version, st.StartedAt.In(cfg.Location).Format("02/01 15:04"), len(st.FPs))
-	for name, p := range st.Probes {
-		mark := "✓"
-		if !p.OK {
-			mark = "✗ " + p.Title
+// projectAndID reads "[PROJ] ID [words…]": an 8-hex-char word is the id.
+func projectAndID(args []string) (proj, id string, rest []string, err error) {
+	isID := func(s string) bool {
+		if len(s) != 8 {
+			return false
 		}
-		fmt.Printf("  probe %-10s %s\n", name, mark)
-	}
-	for _, in := range st.Incidents {
-		if in.Closed.IsZero() {
-			fmt.Printf("  OPEN incident: %s (since %s)\n", in.Title, in.Opened.In(cfg.Location).Format("02/01 15:04"))
+		for _, c := range s {
+			if !strings.ContainsRune("0123456789abcdef", c) {
+				return false
+			}
 		}
+		return true
 	}
-	var fps []*triage.FP
-	for _, f := range st.FPs {
-		fps = append(fps, f)
+	switch {
+	case len(args) >= 1 && isID(args[0]):
+		return "", args[0], args[1:], nil
+	case len(args) >= 2 && isID(args[1]):
+		return args[0], args[1], args[2:], nil
 	}
-	sort.Slice(fps, func(i, j int) bool { return fps[i].LastSeen.After(fps[j].LastSeen) })
-	fmt.Printf("\n%-8s  %-9s  %6s  %-11s  %s\n", "id", "kind", "total", "last", "title")
-	for _, f := range fps {
-		state := ""
-		if !f.Resolved.IsZero() {
-			state = " (resolved)"
-		}
-		fmt.Printf("%-8s  %-9s  %6d  %-11s  %.90s%s\n", f.ID, f.Kind, f.Total, f.LastSeen.In(cfg.Location).Format("02/01 15:04"), f.Title, state)
-	}
-	return nil
+	return "", "", nil, fmt.Errorf("falta o id do problema (8 caracteres, ex. 52cbdcae)")
 }
 
-func usage() {
-	fmt.Fprintln(os.Stderr, `AlwaysDevOPS — watches production logs and e-mails what needs doing.
-
-  alwaysdevops run        -config FILE   the service (systemd)
-  alwaysdevops replay     -config FILE -since 7d [-warmup 1d] [-out DIR]
-                                         what it would have sent, written to DIR; sends nothing
-  alwaysdevops check      -config FILE   validate the config and run each probe once
-  alwaysdevops test-email -config FILE   send one test e-mail
-  alwaysdevops status     -config FILE   fingerprints, probes and open incidents from the state`)
-	os.Exit(2)
+// flagConfig keeps "-config F" working for check/test-email.
+func flagConfig(args []string, def string) string {
+	for i, a := range args {
+		if (a == "-config" || a == "--config") && i+1 < len(args) {
+			return args[i+1]
+		}
+	}
+	return def
 }

@@ -291,8 +291,8 @@ func (c *Config) finish() error {
 				p.WarnDays = 14
 			}
 		case "logfile":
-			if p.Path == "" || p.OK == "" {
-				return fmt.Errorf("config: probe %s: path and ok are required", p.Name)
+			if p.Path == "" || p.OK == "" && p.Error == "" {
+				return fmt.Errorf("config: probe %s: path and ok or error are required", p.Name)
 			}
 			if p.OKRe, err = compile(p.OK); err != nil {
 				return fmt.Errorf("config: probe %s: ok: %w", p.Name, err)

@@ -163,9 +163,12 @@ func (e *Engine) Handle(s parse.Signal) {
 
 	f := st.FPs[id]
 	if f == nil {
-		f = &FP{ID: id, Kind: s.Kind, Source: s.Entry.Source, Title: redact.Line(s.Title), Tag: s.Tag, FirstSeen: t, Hours: map[int64]int{}}
+		f = &FP{ID: id, Kind: s.Kind, Source: s.Entry.Source, Title: redact.Line(s.Title), Tag: s.Tag, FirstSeen: t,
+			Hours: map[int64]int{}, Status: StatusOpen, FirstVersion: st.Version}
 		st.FPs[id] = f
+		e.event(id, t, "new", f.Title)
 	}
+	e.seen(f, t, policy)
 	if !f.Resolved.IsZero() {
 		f.Resolved, f.Reopened = time.Time{}, true
 	}
@@ -184,7 +187,7 @@ func (e *Engine) Handle(s parse.Signal) {
 			e.captures = append(e.captures, capture{fpID: id, source: s.Entry.Source, remaining: e.cfg.Thresholds.ContextAfter})
 		}
 	}
-	if policy == "p1" && e.mailable(f, t) {
+	if (policy == "p1" || f.BackAfterFix && policy == "p2") && e.mailable(f, t) {
 		e.queueUrgent(urgentItem{fpID: id}, t)
 	}
 }
@@ -252,7 +255,10 @@ func (e *Engine) closeIncident(id string, t time.Time) {
 
 // Probe takes a probe result.
 func (e *Engine) Probe(r ProbeResult) {
-	if r.Version != "" {
+	if r.Version != "" && r.Version != e.St.Version {
+		if e.St.Version != "" {
+			e.deployed(r.Version, r.At)
+		}
 		e.St.Version = r.Version
 	}
 	ps := e.St.Probes[r.Name]
@@ -322,8 +328,14 @@ func (e *Engine) Tick(now time.Time) {
 
 	// resolve and forget
 	for id, f := range e.St.FPs {
-		if f.Resolved.IsZero() && now.Sub(f.LastSeen) > th.ResolvedAfter.Duration {
-			f.Resolved = now
+		if now.Sub(f.LastSeen) > th.ResolvedAfter.Duration {
+			if f.Resolved.IsZero() {
+				f.Resolved = now
+			}
+			if f.Status == StatusOpen || f.Status == "" {
+				f.Status = StatusQuiet
+				e.event(f.ID, now, "quiet", "sem ocorrências há "+ago(now.Sub(f.LastSeen)))
+			}
 		}
 		if now.Sub(f.LastSeen) > 30*24*time.Hour {
 			delete(e.St.FPs, id)
@@ -355,7 +367,11 @@ func (e *Engine) flushUrgent(now time.Time) {
 		if f == nil {
 			continue
 		}
-		blocks = append(blocks, e.fpBlock(f, "P1", now.Add(-24*time.Hour), now))
+		label := "P1"
+		if f.BackAfterFix {
+			label = "voltou depois de corrigido"
+		}
+		blocks = append(blocks, e.fpBlock(f, label, now.Add(-24*time.Hour), now))
 		e.markMailed(f, now)
 	}
 	if len(blocks) == 0 {
@@ -388,7 +404,10 @@ func allClosed(bs []block) bool {
 }
 
 func (e *Engine) markMailed(f *FP, now time.Time) {
-	f.Mailed, f.MailedAt, f.Reopened = now, f.Total, false
+	if !e.Quiet {
+		e.event(f.ID, now, "mailed", "")
+	}
+	f.Mailed, f.MailedAt, f.Reopened, f.BackAfterFix = now, f.Total, false, false
 }
 
 // digest mails the P2 fingerprints of the hour that are new, back, spiking or growing.
@@ -424,19 +443,34 @@ func (e *Engine) digest(from, to, now time.Time) {
 		blocks = append(blocks, b)
 		e.markMailed(f, now)
 	}
-	if len(blocks) == 0 {
+	fixed := e.followUp(now)
+	if len(blocks) == 0 && len(fixed) == 0 {
 		return
 	}
 	loc := e.cfg.Location
 	window := from.In(loc).Format("15:04") + "–" + to.In(loc).Format("15:04")
-	n := fmt.Sprintf("%d coisa", len(blocks))
-	if len(blocks) > 1 {
-		n += "s"
+	var parts []string
+	if len(blocks) > 0 {
+		n := fmt.Sprintf("%d coisa", len(blocks))
+		if len(blocks) > 1 {
+			n += "s"
+		}
+		parts = append(parts, n+" para ver")
+	}
+	var intro *string
+	if len(fixed) > 0 {
+		parts = append(parts, fmt.Sprintf("✓ %d corrigido%s", len(fixed), plural(len(fixed))))
+		txt := "Corrigidos ✓\n" + strings.Join(e.fixedLines(fixed, now), "\n")
+		intro = &txt
+	}
+	title := "Para ver"
+	if len(blocks) == 0 {
+		title = "Acompanhamento"
 	}
 	e.send(Mail{Kind: "digest", At: now,
-		Subject: e.cfg.Email.SubjectPrefix + " " + n + " para ver (" + window + ")",
-		Text:    e.renderText("Para ver", window, blocks, nil),
-		HTML:    e.renderHTML("Para ver", window, blocks, nil)})
+		Subject: e.cfg.Email.SubjectPrefix + " " + strings.Join(parts, " · ") + " (" + window + ")",
+		Text:    e.renderText(title, window, blocks, intro),
+		HTML:    e.renderHTML(title, window, blocks, intro)})
 }
 
 // daily is the morning report. It is always sent: if it does not arrive, the watcher is down.
@@ -504,9 +538,11 @@ func (e *Engine) daily(now time.Time) {
 		lines = append(lines, inc...)
 	}
 
+	lines = append(lines, e.followUpSection(from, now)...)
+
 	var resolved []string
 	for _, f := range st.FPs {
-		if !f.Resolved.IsZero() && f.Resolved.After(from) && e.cfg.PolicyFor(f.Kind) != "daily" {
+		if f.Status == StatusQuiet && f.Resolved.After(from) && e.cfg.PolicyFor(f.Kind) != "daily" {
 			resolved = append(resolved, fmt.Sprintf("  ✓ [%s] %s (último %s)", f.ID, f.Title, f.LastSeen.In(loc).Format("02/01 15:04")))
 		}
 	}
@@ -516,7 +552,7 @@ func (e *Engine) daily(now time.Time) {
 	}
 	if len(resolved) > 0 {
 		add("")
-		add("Resolvidos (sem ocorrências há %s)", ago(e.cfg.Thresholds.ResolvedAfter.Duration))
+		add("Pararam sozinhos (sem deploy, sem ocorrências há %s)", ago(e.cfg.Thresholds.ResolvedAfter.Duration))
 		lines = append(lines, resolved...)
 	}
 
