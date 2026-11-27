@@ -5,7 +5,8 @@
 #
 #   SERVER       SSH host (e.g. testlake)
 #   CONFIG.json  the project config; the instance is named after the file (mavonela.json → alwaysdevops@mavonela)
-#   --to         recipients (stored in /etc/alwaysdevops/<name>.env as ALWAYSDEVOPS_TO, not in the config)
+#   --to         recipients (stored in /etc/alwaysdevops/<name>.env as ALWAYSDEVOPS_TO, not in the config);
+#                without it the script asks (Enter keeps the address already on the server)
 #   --smtp-from  copy the SMTP_* lines from this env file on the server (only the first time)
 #   --start      enable and (re)start the service; without it the script installs and runs `check` only
 #
@@ -25,6 +26,39 @@ while [ $# -gt 0 ]; do
   esac
 done
 NAME=$(basename "$CONFIG" .json)
+
+valid_to() { # a@b.c[,d@e.f…]
+  local a
+  [ -n "$1" ] || return 1
+  IFS=',' read -ra list <<< "$1"
+  for a in "${list[@]}"; do
+    [[ "$(echo "$a" | xargs)" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || return 1
+  done
+}
+
+# who gets the mails: --to, or ask (showing what the server has now)
+CURRENT=$(ssh "$SERVER" "grep -E '^ALWAYSDEVOPS_TO=' /etc/alwaysdevops/$NAME.env 2>/dev/null | cut -d= -f2-" || true)
+if [ -z "$TO" ]; then
+  if [ ! -t 0 ]; then
+    valid_to "$CURRENT" || { echo "✗ no valid recipient on the server: pass --to a@b.com"; exit 2; }
+    TO=$CURRENT
+  else
+    while :; do
+      if valid_to "$CURRENT"; then
+        read -r -p "E-mail para os avisos [$CURRENT]: " TO
+        TO=${TO:-$CURRENT}
+      else
+        read -r -p "E-mail para os avisos (vários separados por vírgula): " TO
+      fi
+      valid_to "$TO" && break
+      echo "  «$TO» não é um e-mail válido"
+    done
+  fi
+fi
+valid_to "$TO" || { echo "✗ «$TO» is not a valid e-mail address"; exit 2; }
+TO=$(echo "$TO" | tr -d ' ')
+CHANGED=0
+[ "$TO" != "$CURRENT" ] && CHANGED=1
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 VERSION=$(git -C "$HERE" describe --tags --always --dirty 2>/dev/null || echo dev)
 TMP=$(mktemp -d)
@@ -39,7 +73,7 @@ echo "→ shipping to $SERVER"
 ssh "$SERVER" "rm -rf /tmp/alwaysdevops.new && mkdir -p /tmp/alwaysdevops.new"
 COPYFILE_DISABLE=1 tar czf - --no-xattrs -C "$TMP" . | ssh "$SERVER" "tar xzf - -C /tmp/alwaysdevops.new"
 
-ssh "$SERVER" "NAME='$NAME' TO='$TO' SMTP_FROM='$SMTP_FROM' START='$START' bash -s" <<'REMOTE'
+ssh "$SERVER" "NAME='$NAME' TO='$TO' CHANGED='$CHANGED' SMTP_FROM='$SMTP_FROM' START='$START' bash -s" <<'REMOTE'
 set -euo pipefail
 N=/tmp/alwaysdevops.new
 id alwaysdevops >/dev/null 2>&1 || useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin alwaysdevops
@@ -57,9 +91,14 @@ if [ ! -f $ENV ]; then
     echo "  SMTP copied from $SMTP_FROM"
   fi
 fi
-if [ -n "$TO" ]; then
-  sed -i '/^ALWAYSDEVOPS_TO=/d' $ENV
-  echo "ALWAYSDEVOPS_TO=$TO" >> $ENV
+sed -i '/^ALWAYSDEVOPS_TO=/d' $ENV
+echo "ALWAYSDEVOPS_TO=$TO" >> $ENV
+if [ "$CHANGED" = 1 ] && [ -d /var/lib/alwaysdevops/$NAME ]; then
+  # new recipient: drop mails queued for the old one and start over, so the initial
+  # inventory goes to the new address
+  systemctl stop alwaysdevops@$NAME 2>/dev/null || true
+  rm -rf /var/lib/alwaysdevops/$NAME/spool /var/lib/alwaysdevops/$NAME/state.json
+  echo "  new recipient: state reset, the initial inventory will be sent again"
 fi
 rm -rf $N
 systemctl daemon-reload

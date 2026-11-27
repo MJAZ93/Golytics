@@ -11,6 +11,7 @@ import (
 	"net/smtp"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -42,8 +43,16 @@ func FromEnv(to []string) (SMTP, error) {
 	if s.Host == "" || s.From == "" || len(s.To) == 0 {
 		return s, errors.New("SMTP_HOST, SMTP_FROM (or SMTP_USER) and e-mail recipients are required")
 	}
+	for i, t := range s.To {
+		s.To[i] = strings.TrimSpace(t)
+		if !reEmail.MatchString(s.To[i]) {
+			return s, fmt.Errorf("%q is not an e-mail address (ALWAYSDEVOPS_TO / email.to)", s.To[i])
+		}
+	}
 	return s, nil
 }
+
+var reEmail = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
 
 // Build writes a multipart/alternative message (text + HTML).
 func Build(from string, to []string, m triage.Mail) []byte {
