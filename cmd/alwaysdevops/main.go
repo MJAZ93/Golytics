@@ -23,6 +23,7 @@ const usage = `AlwaysDevOPS — vigia os logs de produção e envia por e-mail o
 
 No seu computador
   alwaysdevops install SERVIDOR        instala num servidor (SSH) e abre o assistente lá
+  alwaysdevops install SERVIDOR --update   só actualiza o binário e reinicia tudo
   alwaysdevops on SERVIDOR COMANDO…    corre um comando no servidor (ex.: on edm status)
 
 No servidor
@@ -75,6 +76,7 @@ func dispatch(cmd string, args []string) error {
 		fs.StringVar(&o.Email, "email", "", "recipients, comma separated")
 		fs.StringVar(&o.Name, "name", "", "project name")
 		fs.BoolVar(&o.Yes, "yes", false, "ask nothing (needs -service and -email)")
+		fs.BoolVar(&o.Update, "update", false, "only update the binary and restart every instance")
 		fs.Parse(args)
 		return setup.Wizard(o)
 	case "run":

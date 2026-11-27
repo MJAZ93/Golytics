@@ -26,6 +26,7 @@ type Options struct {
 	Email   string
 	Name    string
 	Yes     bool
+	Update  bool // only replace the binary and restart every instance
 }
 
 var (
@@ -55,6 +56,10 @@ func form(groups ...*huh.Group) *huh.Form {
 func Wizard(o Options) error {
 	if os.Geteuid() != 0 && !o.DryRun {
 		return errors.New("o setup instala um serviço: corra com sudo (sudo alwaysdevops setup)")
+	}
+	if o.Update {
+		fmt.Println(Banner("Actualizar"))
+		return update(o.DryRun)
 	}
 	fmt.Println(Banner("Vigia os logs de produção e envia por e-mail o que há para fazer."))
 
