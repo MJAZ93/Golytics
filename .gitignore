@@ -1,0 +1,4 @@
+/alwaysdevops
+/replay/
+*.env
+state.json

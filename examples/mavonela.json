@@ -1,0 +1,67 @@
+{
+  "project": "Mavonela",
+  "timezone": "Africa/Maputo",
+  "daily_at": "07:30",
+  "state_dir": "/var/lib/alwaysdevops/mavonela",
+  "email": {
+    "to": [],
+    "subject_prefix": "[Mavonela]"
+  },
+  "sources": [
+    { "name": "app", "type": "journald", "unit": "mavonela", "format": "golog" },
+    {
+      "name": "postgres", "type": "file", "path": "/var/log/postgresql/postgresql-16-main.log", "format": "postgres",
+      "only": "caimera@caimera |\\] (FATAL|PANIC):"
+    },
+    {
+      "name": "nginx", "type": "file", "path": "/var/log/nginx/error.log", "format": "nginx_error",
+      "only": "127\\.0\\.0\\.1:8105|server: (www\\.)?mavonela\\.com"
+    }
+  ],
+  "probes": [
+    { "name": "health", "type": "http", "url": "http://127.0.0.1:8105/api/v1/health", "version_path": "data.version", "every": "30s", "fails": 3 },
+    { "name": "disk", "type": "disk", "path": "/", "warn_free_pct": 15, "min_free_pct": 8 },
+    { "name": "tls", "type": "tls", "host": "mavonela.com", "warn_days": 14 },
+    {
+      "name": "backup", "type": "logfile", "path": "/var/log/mavonela-backup.log",
+      "ok": "\\[backup\\] \\S+ database:", "error": "(?i)error|NOT copied|denied", "max_age": "26h", "every": "30m"
+    }
+  ],
+  "repo": {
+    "markers": ["backend/", "frontend/", "mobile/"],
+    "tags": {
+      "isup": "backend/isup/",
+      "bridge": "backend/hub/hub.go",
+      "watch": "backend/automations/watch.go",
+      "storage": "backend/utils/r2.go",
+      "r2-put": "backend/main.go",
+      "credit": "backend/billing/billing.go",
+      "checkup": "backend/checkup/checkup.go",
+      "batch": "backend/automations/batch.go",
+      "queue": "backend/analysis/queue.go",
+      "notification": "backend/notify/outbox.go",
+      "event": "backend/automations/events.go",
+      "early": "backend/automations/early.go",
+      "camera": "backend/cameras/cameras.go",
+      "automation": "backend/automations/scheduler.go",
+      "assistant": "backend/controller/assistant.go",
+      "retention": "backend/jobs/retention.go"
+    }
+  },
+  "ignore": [
+    { "match": "\\[camera\\] .*(ok|offline|frozen|dark) → (ok|offline|frozen|dark)", "why": "câmaras dos clientes a ir e voltar: o produto já avisa o cliente" },
+    { "match": "readv\\(\\) failed \\(104: Connection reset by peer\\) while reading upstream.*request: \"POST / ", "why": "scanners que fazem POST / e fecham a ligação" },
+    { "match": "FATAL: +(terminating (autovacuum process|connection) due to administrator command|the database system is (shutting down|starting up))", "source": "postgres", "why": "Postgres a reiniciar (actualizações do sistema): o health e o ciclo de reinícios já cobrem uma paragem real" },
+    { "match": "upstream prematurely closed connection while reading upstream.*/(events/stream|live|hls)", "why": "streams cortados quando o serviço reinicia ou o cliente sai" }
+  ],
+  "policy": {
+    "pg_error": "daily",
+    "slow_sql": "daily"
+  },
+  "thresholds": {
+    "cooldown": "6h",
+    "slow_http": "5s",
+    "slow_http_skip": "/stream|/live|/hls|/mjpeg|\\.m3u8|\\.ts\\b|/events/stream|/ws\\b|/bridge",
+    "context_skip": "\"/api/v1/health\""
+  }
+}
