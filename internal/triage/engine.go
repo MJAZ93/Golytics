@@ -22,6 +22,13 @@ type Mail struct {
 	Text    string
 	HTML    string
 	At      time.Time
+	Files   []File // attachments
+}
+
+// File is a mail attachment.
+type File struct {
+	Name, Type string
+	Body       []byte
 }
 
 // ProbeResult is what a probe reports after each check.
@@ -391,7 +398,8 @@ func (e *Engine) flushUrgent(now time.Time) {
 	e.send(Mail{Kind: "urgent", At: now,
 		Subject: strings.TrimSuffix(e.cfg.Email.SubjectPrefix, "]") + tag + subject,
 		Text:    e.renderText("Precisa de atenção agora", "", blocks, nil),
-		HTML:    e.renderHTML("Precisa de atenção agora", "", blocks, nil)})
+		HTML:    e.renderHTML("Precisa de atenção agora", "", blocks, nil),
+		Files:   e.attach("Precisa de atenção agora", "", blocks, nil, now)})
 }
 
 func allClosed(bs []block) bool {
@@ -470,7 +478,8 @@ func (e *Engine) digest(from, to, now time.Time) {
 	e.send(Mail{Kind: "digest", At: now,
 		Subject: e.cfg.Email.SubjectPrefix + " " + strings.Join(parts, " · ") + " (" + window + ")",
 		Text:    e.renderText(title, window, blocks, intro),
-		HTML:    e.renderHTML(title, window, blocks, intro)})
+		HTML:    e.renderHTML(title, window, blocks, intro),
+		Files:   e.attach(title, window, blocks, intro, now)})
 }
 
 // daily is the morning report. It is always sent: if it does not arrive, the watcher is down.
@@ -606,7 +615,8 @@ func (e *Engine) daily(now time.Time) {
 	e.send(Mail{Kind: "daily", At: now,
 		Subject: e.cfg.Email.SubjectPrefix + " " + title + " — " + summary,
 		Text:    e.renderText(title, "", blocks, &intro),
-		HTML:    e.renderHTML(title, "", blocks, &intro)})
+		HTML:    e.renderHTML(title, "", blocks, &intro),
+		Files:   e.attach(title, "", blocks, &intro, now)})
 	st.Day = Day{Since: now, HTTP: map[string]int{}}
 }
 
@@ -660,7 +670,8 @@ func (e *Engine) Inventory(from, now time.Time) {
 	e.send(Mail{Kind: "inventory", At: now,
 		Subject: subject,
 		Text:    e.renderText(title, "", blocks, &intro),
-		HTML:    e.renderHTML(title, "", blocks, &intro)})
+		HTML:    e.renderHTML(title, "", blocks, &intro),
+		Files:   e.attach(title, "", blocks, &intro, now)})
 }
 
 func (e *Engine) send(m Mail) {

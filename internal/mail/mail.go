@@ -54,7 +54,8 @@ func FromEnv(to []string) (SMTP, error) {
 
 var reEmail = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
 
-// Build writes a multipart/alternative message (text + HTML).
+// Build writes a multipart/alternative message (text + HTML), inside multipart/mixed when
+// it carries files.
 func Build(from string, to []string, m triage.Mail) []byte {
 	boundary := "ado-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	at := m.At
@@ -67,14 +68,30 @@ func Build(from string, to []string, m triage.Mail) []byte {
 	if m.Kind == "urgent" {
 		b.WriteString("X-Priority: 1\r\nImportance: high\r\n")
 	}
-	fmt.Fprintf(&b, "Content-Type: multipart/alternative; boundary=%q\r\n\r\n", boundary)
+	alt := boundary
+	if len(m.Files) > 0 {
+		alt = boundary + "-alt"
+		fmt.Fprintf(&b, "Content-Type: multipart/mixed; boundary=%q\r\n\r\n", boundary)
+		fmt.Fprintf(&b, "--%s\r\nContent-Type: multipart/alternative; boundary=%q\r\n\r\n", boundary, alt)
+	} else {
+		fmt.Fprintf(&b, "Content-Type: multipart/alternative; boundary=%q\r\n\r\n", alt)
+	}
 	part := func(ct, body string) {
-		fmt.Fprintf(&b, "--%s\r\nContent-Type: %s; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n", boundary, ct)
+		fmt.Fprintf(&b, "--%s\r\nContent-Type: %s; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n", alt, ct)
 		b.WriteString(wrap64(body))
 	}
 	part("text/plain", m.Text)
 	part("text/html", m.HTML)
-	fmt.Fprintf(&b, "--%s--\r\n", boundary)
+	fmt.Fprintf(&b, "--%s--\r\n", alt)
+	for _, f := range m.Files {
+		name := mime.QEncoding.Encode("utf-8", f.Name)
+		fmt.Fprintf(&b, "\r\n--%s\r\nContent-Type: %s; charset=utf-8; name=%q\r\nContent-Disposition: attachment; filename=%q\r\nContent-Transfer-Encoding: base64\r\n\r\n",
+			boundary, f.Type, name, name)
+		b.WriteString(wrap64(string(f.Body)))
+	}
+	if len(m.Files) > 0 {
+		fmt.Fprintf(&b, "--%s--\r\n", boundary)
+	}
 	return b.Bytes()
 }
 

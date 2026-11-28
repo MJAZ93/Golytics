@@ -228,6 +228,9 @@ func Replay(cfgPath string, since, warmup time.Duration, outDir string) error {
 		base := fmt.Sprintf("%03d-%s-%s", n, m.At.In(cfg.Location).Format("0102-1504"), m.Kind)
 		os.WriteFile(filepath.Join(outDir, base+".txt"), []byte("Assunto: "+m.Subject+"\n\n"+m.Text), 0o644)
 		os.WriteFile(filepath.Join(outDir, base+".html"), []byte(m.HTML), 0o644)
+		for _, f := range m.Files {
+			os.WriteFile(filepath.Join(outDir, base+"-"+f.Name), f.Body, 0o644)
+		}
 		written = append(written, fmt.Sprintf("%s  %s", base, m.Subject))
 		return nil
 	}

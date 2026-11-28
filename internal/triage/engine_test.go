@@ -101,6 +101,9 @@ func TestPanicIsUrgentAfterDelay(t *testing.T) {
 	if !strings.Contains(b.mails[0].Text, "Mavonela API on") {
 		t.Error("context after the panic is missing")
 	}
+	if f := b.mails[0].Files; len(f) != 1 || !strings.HasSuffix(f[0].Name, ".md") || !strings.Contains(string(f[0].Body), "Mavonela API on") {
+		t.Errorf("want the .md attachment with the context, got %v", f)
+	}
 	// again 10 minutes later: cooldown
 	feed(e, base.Add(10*time.Minute), "", "panic: runtime error: index out of range [4] with length 4\n\ngoroutine 1 [running]:\n\t/x/backend/isup/s.go:2 +0x1")
 	e.Tick(base.Add(11 * time.Minute))
@@ -231,5 +234,15 @@ func TestStateRoundTrip(t *testing.T) {
 	st, err := LoadState(dir)
 	if err != nil || len(st.FPs) != 1 {
 		t.Fatalf("load: %v %d", err, len(st.FPs))
+	}
+}
+
+func TestFenceOutgrowsBackticks(t *testing.T) {
+	f := fence("a ```` b")
+	if !strings.HasPrefix(f, "`````text\n") || !strings.HasSuffix(f, "\n`````\n") {
+		t.Fatalf("fence %q", f)
+	}
+	if slug("Mavonela Staging!") != "mavonela-staging" {
+		t.Fatal(slug("Mavonela Staging!"))
 	}
 }
