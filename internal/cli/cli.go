@@ -261,7 +261,7 @@ func Status(cfgPath string) error {
 	group("✓ Corrigidos (7 dias)", green, func(r store.Row) bool { return r.Status == triage.StatusFixed && r.FixedAt.After(week) },
 		func(r store.Row) string { return "na versão " + or(r.FixedVer, "?") })
 	limit = 10
-	group("Lentidão e avisos (só no diário)", dim, func(r store.Row) bool { return r.Status == triage.StatusOpen && daily(r) },
+	group("Lentidão e avisos (só no diário)", dim, func(r store.Row) bool { return r.Status == triage.StatusOpen && r.Regressions == 0 && daily(r) },
 		func(r store.Row) string { return r.Kind })
 	group("Pararam sozinhos", dim, func(r store.Row) bool { return r.Status == triage.StatusQuiet && r.LastSeen.After(week) },
 		func(r store.Row) string { return "último " + r.LastSeen.In(loc).Format("02/01") })
