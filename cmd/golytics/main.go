@@ -14,7 +14,9 @@ import (
 	"github.com/MJAZ93/Golytics/internal/app"
 	"github.com/MJAZ93/Golytics/internal/cli"
 	"github.com/MJAZ93/Golytics/internal/config"
+	"github.com/MJAZ93/Golytics/internal/forensics"
 	"github.com/MJAZ93/Golytics/internal/setup"
+	"github.com/MJAZ93/Golytics/internal/triage"
 )
 
 var version = "dev"
@@ -40,6 +42,7 @@ No servidor
   golytics logs [PROJ]             o que o serviço está a fazer
   golytics test-email [PROJ]       enviar um e-mail de teste
   golytics check [PROJ]            validar a config e correr as sondas uma vez
+  golytics evidence UNIT [HORAS]       o que o servidor diz sobre a unit (OOM, systemd, sudo, binário)
   golytics replay -config F -since 7d [-warmup 2d] [-out DIR]
                                        o que teria enviado (não envia nada)
   golytics run -config F           o serviço (usado pelo systemd)
@@ -165,6 +168,20 @@ func dispatch(cmd string, args []string) error {
 			}
 		}
 		return cli.Command(p, cmd, id, note)
+	case "evidence":
+		// what the server says about a unit in the last hours (what an incident mail would carry)
+		if len(args) < 1 {
+			return fmt.Errorf("golytics evidence UNIT [HORAS]")
+		}
+		h := 2
+		if len(args) > 1 {
+			fmt.Sscan(args[1], &h)
+		}
+		now := time.Now()
+		ev := forensics.Collect(args[0], now.Add(-time.Duration(h)*time.Hour), now, true)
+		fmt.Println(triage.EvidenceText(ev, time.Local))
+		fmt.Println("Binário: " + ev.Binary)
+		return nil
 	case "version", "-v", "--version":
 		fmt.Println(version)
 		return nil

@@ -97,6 +97,20 @@ type Incident struct {
 	Opened time.Time `json:"opened"`
 	Seen   time.Time `json:"seen"`
 	Closed time.Time `json:"closed,omitempty"`
+	// crash loop
+	Unit         string    `json:"unit,omitempty"`
+	Source       string    `json:"source,omitempty"`
+	Restarts     int       `json:"restarts,omitempty"`
+	FirstRestart time.Time `json:"first_restart,omitempty"`
+	LastRestart  time.Time `json:"last_restart,omitempty"`
+	StableSince  time.Time `json:"stable_since,omitempty"` // last start after the last restart
+	Late         bool      `json:"late,omitempty"`         // read from the backlog, long after it happened
+	Mailed       bool      `json:"mailed,omitempty"`       // the opening was mailed
+	Analysed     bool      `json:"analysed,omitempty"`
+	Verdict      *Verdict  `json:"verdict,omitempty"`
+	Death        *Death    `json:"death,omitempty"`
+	Evidence     []string  `json:"evidence,omitempty"`
+	Binary       string    `json:"binary,omitempty"`
 }
 
 type ProbeState struct {

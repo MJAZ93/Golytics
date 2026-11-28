@@ -85,6 +85,7 @@ O relatório diário traz a secção «Acompanhamento»: em aberto, à espera, c
    - **p2** (resumo de hora a hora): erros e 5xx, só se forem novos, se voltaram, se deram um pico (5× a média de 7 dias) ou se estão a subir.
    - **daily** (só no relatório diário): SQL lento, pedidos lentos, upstream.
 3. **Incidentes P1**, com um e-mail ao abrir e outro ao fechar: o health falha 3 vezes seguidas, 3 reinícios em 10 min, 5 respostas 502/504 num minuto, disco abaixo do mínimo ou certificado a menos de 3 dias de expirar.
+   Quando o serviço reinicia em ciclo, o e-mail começa por um **veredicto** («Causa provável: … · Confiança: … · Próximo passo: …»). O Golytics classifica a morte pelas linhas do systemd (exit≠0, panic, OOM, SIGKILL por timeout de paragem, SIGTERM, kill externo) e junta a evidência que leu no servidor na altura, só com leituras: o OOM no log do kernel, o `systemctl show` e o `memory.events` da unit, os `sudo systemctl/kill` dessa janela e o binário que corria (tamanho, data, sha256). As linhas antes da morte vêm sem os pedidos 2xx e sem o «record not found» do GORM. Para ver o mesmo à mão: `golytics evidence UNIT [HORAS]`.
 4. **Relatório diário** à hora escolhida. Chega sempre: se não chegar, o Golytics está em baixo.
 5. Antes de guardar ou enviar, o texto é limpo: e-mails, telefones, IPs, tokens, JWT, cabeçalhos `Authorization`/`Cookie` e valores de SQL.
 

@@ -62,15 +62,30 @@ type Engine struct {
 	// Quiet: count and remember, never mail (first-run seeding from history).
 	Quiet bool
 
-	ring     map[string][]string
-	captures []capture
-	urgent   []urgentItem
-	due      time.Time
-	burst    []time.Time
+	ring map[string][]string
+	// deaths of the main process, per source (see death.go)
+	dying       map[string]*Death
+	deaths      map[string][]Death
+	started     map[string]time.Time
+	lastPanic   map[string]string
+	lastPanicAt map[string]time.Time
+	// Forensics reads the server's evidence about a death (nil: none, e.g. tests).
+	Forensics func(unit string, from, to time.Time) *Evidence
+	// Binary describes the executable that runs now ("" when unknown).
+	Binary string
+	// clock: the wall time of the last Tick and the newest record seen, to tell a backlog
+	// being read late from things happening now
+	wall, newest, newestAt time.Time
+	captures               []capture
+	urgent                 []urgentItem
+	due                    time.Time
+	burst                  []time.Time
 }
 
 func New(cfg *config.Config, st *State, send func(Mail) error) *Engine {
-	return &Engine{cfg: cfg, St: st, parser: parse.New(cfg), Send: send, ring: map[string][]string{}}
+	return &Engine{cfg: cfg, St: st, parser: parse.New(cfg), Send: send, ring: map[string][]string{},
+		dying: map[string]*Death{}, deaths: map[string][]Death{}, started: map[string]time.Time{},
+		lastPanic: map[string]string{}, lastPanicAt: map[string]time.Time{}}
 }
 
 // SetConfig swaps the config (SIGHUP) without losing state.
@@ -96,6 +111,14 @@ func (e *Engine) Observe(en source.Entry) {
 		}
 	}
 	e.captures = keep
+	if en.Time.After(e.newest) {
+		e.newest = en.Time
+	}
+	e.newestAt = e.wall
+	if en.Ident == "systemd" {
+		first, _, _ := strings.Cut(en.Text, "\n")
+		e.deathLine(en.Source, first, en.Time)
+	}
 
 	sig, ok := e.parser.Parse(en)
 	if ok {
@@ -135,20 +158,38 @@ func (e *Engine) Handle(s parse.Signal) {
 		return
 	case parse.Start:
 		st.StartedAt = t
+		if in := st.Incidents["crash-loop:"+s.Entry.Source]; in != nil && in.Closed.IsZero() {
+			in.StableSince = t
+		}
 		st.Day.Starts++
 		return
 	case parse.Restart:
 		st.Day.Restarts++
 		st.Restarts = append(pruneTimes(st.Restarts, t.Add(-e.cfg.Thresholds.RestartWindow.Duration)), t)
-		if len(st.Restarts) >= e.cfg.Thresholds.RestartsP1 {
-			e.openIncident("crash-loop:"+s.Entry.Source, "O serviço está a reiniciar em ciclo ("+s.Entry.Source+")",
-				fmt.Sprintf("%d reinícios em %s. Últimas linhas antes do reinício:\n%s", len(st.Restarts),
-					e.cfg.Thresholds.RestartWindow.Duration, indent(strings.Join(e.ring[s.Entry.Source], "\n"))), t)
+		id := "crash-loop:" + s.Entry.Source
+		if in := st.Incidents[id]; in != nil && in.Closed.IsZero() {
+			in.Restarts++
+			in.LastRestart, in.Seen = t, t
+			in.StableSince = time.Time{}
+		} else if len(st.Restarts) >= e.cfg.Thresholds.RestartsP1 {
+			unit := e.unitOf(s.Entry.Source)
+			e.openIncident(id, unit+" está a reiniciar em ciclo", "", t)
+			in := st.Incidents[id]
+			in.Unit, in.Source, in.Restarts = unit, s.Entry.Source, len(st.Restarts)
+			in.FirstRestart, in.LastRestart = st.Restarts[0], t
+			in.Late = !e.wall.IsZero() && e.wall.Sub(t) > 30*time.Minute
 		}
 		return
 	}
 	if s.Status >= 500 {
 		st.Day.HTTP["5xx"]++
+	}
+	if s.Kind == parse.Panic {
+		lines := strings.Split(e.sampleText(s.Entry.Text), "\n")
+		if len(lines) > 25 {
+			lines = append(lines[:25], "…")
+		}
+		e.lastPanic[s.Entry.Source], e.lastPanicAt[s.Entry.Source] = strings.Join(lines, "\n"), t
 	}
 	id := fp.ID(s.Key)
 	if e.ignored(s, id) {
@@ -290,6 +331,13 @@ func (e *Engine) Probe(r ProbeResult) {
 // Live mode calls it every second with the wall clock; replay with each record's time.
 func (e *Engine) Tick(now time.Time) {
 	th := e.cfg.Thresholds
+	e.wall = now
+	// reading a backlog (records arriving now, but from long ago): incidents follow the
+	// records' clock, so a crash loop from two days ago does not "last" two days
+	clock := now
+	if !e.newest.IsZero() && now.Sub(e.newestAt) < 5*time.Second && now.Sub(e.newest) > 2*time.Minute {
+		clock = e.newest
+	}
 	// incidents that close by themselves
 	for id, in := range e.St.Incidents {
 		if !in.Closed.IsZero() {
@@ -299,10 +347,10 @@ func (e *Engine) Tick(now time.Time) {
 			continue
 		}
 		switch {
-		case id == "unreachable" && now.Sub(in.Seen) > 5*time.Minute:
-			e.closeIncident(id, now)
-		case strings.HasPrefix(id, "crash-loop:") && len(pruneTimes(e.St.Restarts, now.Add(-2*th.RestartWindow.Duration))) == 0:
-			e.closeIncident(id, now)
+		case id == "unreachable" && clock.Sub(in.Seen) > 5*time.Minute:
+			e.closeIncident(id, clock)
+		case strings.HasPrefix(id, "crash-loop:") && clock.Sub(in.LastRestart) > 2*th.RestartWindow.Duration:
+			e.closeIncident(id, clock)
 		}
 	}
 	if len(e.urgent) > 0 && !now.Before(e.due) {
@@ -360,14 +408,24 @@ func (e *Engine) Tick(now time.Time) {
 func (e *Engine) flushUrgent(now time.Time) {
 	items := e.urgent
 	e.urgent, e.due = nil, time.Time{}
+	closedNow := map[string]bool{}
+	for _, it := range items {
+		if it.incident != "" && it.closed {
+			closedNow[it.incident] = true
+		}
+	}
 	var blocks []block
 	for _, it := range items {
 		if it.incident != "" {
 			in := e.St.Incidents[it.incident]
-			if in == nil {
-				continue
+			if in == nil || !it.closed && closedNow[it.incident] {
+				continue // opened and closed before the mail went: one block, already over
 			}
+			e.analyse(in)
 			blocks = append(blocks, e.incidentBlock(in, it.closed))
+			if !it.closed {
+				in.Mailed = true
+			}
 			continue
 		}
 		f := e.St.FPs[it.fpID]
@@ -743,4 +801,42 @@ func ago(d time.Duration) string {
 		return fmt.Sprintf("%.0f h", d.Hours())
 	}
 	return fmt.Sprintf("%.0f dias", d.Hours()/24)
+}
+
+// unitOf is the systemd unit behind a source ("app" → "bo_2").
+func (e *Engine) unitOf(src string) string {
+	for _, s := range e.cfg.Sources {
+		if s.Name == src && s.Unit != "" {
+			return s.Unit
+		}
+	}
+	return src
+}
+
+// analyse puts together, once, how the process died and what the server says about it.
+func (e *Engine) analyse(in *Incident) {
+	if in.Analysed || in.Source == "" {
+		return
+	}
+	in.Analysed = true
+	d := e.lastDeath(in.Source)
+	if d != nil {
+		c := *d
+		in.Death = &c
+	}
+	var ev *Evidence
+	if e.Forensics != nil {
+		ev = e.Forensics(in.Unit, in.FirstRestart.Add(-2*time.Minute), in.LastRestart.Add(time.Minute))
+		if ev != nil && in.Late {
+			ev.Live, ev.Systemd, ev.MemEvents = false, nil, nil // now is not then
+		}
+	}
+	v := diagnose(in.Death, ev)
+	in.Verdict = &v
+	in.Evidence = evidenceLines(ev, e.cfg.Location)
+	if ev != nil && ev.Binary != "" {
+		in.Binary = ev.Binary
+	} else {
+		in.Binary = e.Binary
+	}
 }

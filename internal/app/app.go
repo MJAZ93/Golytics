@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/MJAZ93/Golytics/internal/config"
+	"github.com/MJAZ93/Golytics/internal/forensics"
 	"github.com/MJAZ93/Golytics/internal/mail"
 	"github.com/MJAZ93/Golytics/internal/probe"
 	"github.com/MJAZ93/Golytics/internal/source"
@@ -45,6 +46,10 @@ func Run(cfgPath string) error {
 		return fmt.Errorf("state: %w", err)
 	}
 	eng := triage.New(cfg, st, sender.Send)
+	eng.Forensics = func(unit string, from, to time.Time) *triage.Evidence {
+		return forensics.Collect(unit, from, to, true)
+	}
+	eng.Binary = forensics.BinaryOf(mainUnit(cfg))
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -111,6 +116,9 @@ func Run(cfgPath string) error {
 			eng.Tick(now)
 			if now.Sub(lastSave) >= time.Minute {
 				lastSave = now
+				if now.Minute() == 0 {
+					eng.Binary = forensics.BinaryOf(mainUnit(cfg))
+				}
 				applyCommands(db, eng)
 				if err := db.Save(st); err != nil {
 					log.Printf("state: %v", err)
@@ -236,6 +244,9 @@ func Replay(cfgPath string, since, warmup time.Duration, outDir string) error {
 	}
 	st := triage.NewState()
 	eng := triage.New(cfg, st, send)
+	eng.Forensics = func(unit string, from, to time.Time) *triage.Evidence {
+		return forensics.Collect(unit, from, to, false) // the past: no current systemd state
+	}
 	ctx := context.Background()
 	now := time.Now()
 	start := now.Add(-since)
@@ -332,4 +343,14 @@ func TestEmail(cfgPath string) error {
 		Text: "Se está a ler isto, o Golytics consegue enviar e-mails para " + strings.Join(smtp.To, ", ") + ".\n",
 		HTML: "<p>Se está a ler isto, o Golytics consegue enviar e-mails.</p>"}
 	return smtp.SendRaw(mail.Build(smtp.From, smtp.To, m))
+}
+
+// mainUnit is the first journald unit watched: the application.
+func mainUnit(cfg *config.Config) string {
+	for _, s := range cfg.Sources {
+		if s.Type == "journald" && s.Unit != "" {
+			return s.Unit
+		}
+	}
+	return ""
 }

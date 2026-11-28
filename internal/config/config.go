@@ -128,6 +128,8 @@ type Thresholds struct {
 	ContextAfter   int            `json:"context_after"`    // lines kept after a sample
 	ContextSkip    string         `json:"context_skip"`     // lines left out of the context (health checks…)
 	ErrorWords     string         `json:"error_words"`      // golog/plain: a line is an error when it matches
+	ContextNoise   string         `json:"context_noise"`    // also left out of the lines shown before a death
+	ContextNoiseRe *regexp.Regexp `json:"-"`
 	SlowHTTPSkipRe *regexp.Regexp `json:"-"`
 	ContextSkipRe  *regexp.Regexp `json:"-"`
 	ErrorWordsRe   *regexp.Regexp `json:"-"`
@@ -356,6 +358,9 @@ func (c *Config) finish() error {
 	}
 	if t.ContextSkipRe, err = compile(t.ContextSkip); err != nil {
 		return fmt.Errorf("config: context_skip: %w", err)
+	}
+	if t.ContextNoiseRe, err = compile(t.ContextNoise); err != nil {
+		return fmt.Errorf("config: context_noise: %w", err)
 	}
 	if t.ErrorWordsRe, err = compile(t.ErrorWords); err != nil {
 		return fmt.Errorf("config: error_words: %w", err)
