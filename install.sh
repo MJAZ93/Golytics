@@ -44,7 +44,7 @@ echo "✓ Golytics $("$BIN" version)"
 SUDO=""
 [ "$(id -u)" = 0 ] || SUDO=sudo
 # stdin is this script when piped from curl: the wizard reads the terminal
-if [ -r /dev/tty ]; then
+if (: </dev/tty) 2>/dev/null; then
   $SUDO "$BIN" setup --dir "$PWD" "$@" </dev/tty
 else
   $SUDO "$BIN" setup --dir "$PWD" "$@"
