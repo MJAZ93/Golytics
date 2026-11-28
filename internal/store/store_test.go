@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MJAZ93/AlwaysDevOPS/internal/triage"
+	"github.com/MJAZ93/Golytics/internal/triage"
 )
 
 func sample() *triage.State {

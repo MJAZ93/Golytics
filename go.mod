@@ -1,4 +1,4 @@
-module github.com/MJAZ93/AlwaysDevOPS
+module github.com/MJAZ93/Golytics
 
 go 1.26.0
 

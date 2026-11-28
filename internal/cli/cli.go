@@ -16,11 +16,11 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/MJAZ93/AlwaysDevOPS/internal/config"
-	"github.com/MJAZ93/AlwaysDevOPS/internal/embedded"
-	"github.com/MJAZ93/AlwaysDevOPS/internal/setup"
-	"github.com/MJAZ93/AlwaysDevOPS/internal/store"
-	"github.com/MJAZ93/AlwaysDevOPS/internal/triage"
+	"github.com/MJAZ93/Golytics/internal/config"
+	"github.com/MJAZ93/Golytics/internal/embedded"
+	"github.com/MJAZ93/Golytics/internal/setup"
+	"github.com/MJAZ93/Golytics/internal/store"
+	"github.com/MJAZ93/Golytics/internal/triage"
 )
 
 var (
@@ -51,20 +51,24 @@ func Install(host string, args []string) error {
 		return fmt.Errorf("este binário não traz o servidor Linux (%v): compile com `make install`", err)
 	}
 	fmt.Printf("  %s %s (linux/%s)\n", green.Render("✓"), host, goarch)
-	cp := exec.Command("ssh", host, "cat > /tmp/alwaysdevops.new && chmod 755 /tmp/alwaysdevops.new")
+	cp := exec.Command("ssh", host, "cat > /tmp/golytics.new && chmod 755 /tmp/golytics.new")
 	cp.Stdin = bytes.NewReader(bin)
 	if out, err := cp.CombinedOutput(); err != nil {
 		return fmt.Errorf("copiar: %v %s", err, out)
 	}
 	fmt.Printf("  %s binário copiado (%d MB)\n\n", green.Render("✓"), len(bin)>>20)
-	remote := "$( [ \"$(id -u)\" = 0 ] || echo sudo ) /tmp/alwaysdevops.new setup " + shellJoin(args) +
-		"; s=$?; rm -f /tmp/alwaysdevops.new; exit $s"
-	return interactiveSSH(host, remote)
+	remote := "$( [ \"$(id -u)\" = 0 ] || echo sudo ) /tmp/golytics.new setup " + shellJoin(args) +
+		"; s=$?; rm -f /tmp/golytics.new; exit $s"
+	if err := interactiveSSH(host, remote); err != nil {
+		return err
+	}
+	remember(host)
+	return nil
 }
 
-// On runs an alwaysdevops command on host (with sudo), e.g. `alwaysdevops on edm status`.
+// On runs an golytics command on host (with sudo), e.g. `golytics on edm status`.
 func On(host string, args []string) error {
-	return interactiveSSH(host, "$( [ \"$(id -u)\" = 0 ] || echo sudo ) alwaysdevops "+shellJoin(args))
+	return interactiveSSH(host, "$( [ \"$(id -u)\" = 0 ] || echo sudo ) golytics "+shellJoin(args))
 }
 
 func interactiveSSH(host, cmd string) error {
@@ -97,7 +101,7 @@ func Resolve(arg string) (string, error) {
 		ins := setup.Instances()
 		switch len(ins) {
 		case 0:
-			return "", errors.New("nada instalado aqui: sudo alwaysdevops setup")
+			return "", errors.New("nada instalado aqui: sudo golytics setup")
 		case 1:
 			arg = ins[0].Name
 		default:
@@ -110,12 +114,12 @@ func Resolve(arg string) (string, error) {
 	}
 	p := setup.ConfigPath(arg)
 	if _, err := os.Stat(p); err != nil {
-		return "", fmt.Errorf("%s não existe (alwaysdevops ls)", arg)
+		return "", fmt.Errorf("%s não existe (golytics ls)", arg)
 	}
 	return p, nil
 }
 
-// LoadEnv puts the instance's SMTP_* and ALWAYSDEVOPS_TO in the environment (check, test-email).
+// LoadEnv puts the instance's SMTP_* and GOLYTICS_TO in the environment (check, test-email).
 func LoadEnv(cfgPath string) {
 	env := strings.TrimSuffix(cfgPath, ".json") + ".env"
 	for k, v := range setup.ReadEnvFile(env) {
@@ -149,7 +153,7 @@ func openStore(cfgPath string, write bool) (*config.Config, *store.Store, error)
 func Ls() error {
 	ins := setup.Instances()
 	if len(ins) == 0 {
-		fmt.Println(dim.Render("Nada instalado aqui.") + " sudo alwaysdevops setup")
+		fmt.Println(dim.Render("Nada instalado aqui.") + " sudo golytics setup")
 		return nil
 	}
 	fmt.Println(title.Render("Projectos neste servidor"))
@@ -261,7 +265,7 @@ func Status(cfgPath string) error {
 		func(r store.Row) string { return r.Kind })
 	group("Pararam sozinhos", dim, func(r store.Row) bool { return r.Status == triage.StatusQuiet && r.LastSeen.After(week) },
 		func(r store.Row) string { return "último " + r.LastSeen.In(loc).Format("02/01") })
-	fmt.Println(dim.Render("colunas: id · últimas 24 h · total.  alwaysdevops show <id> · fixed <id> \"nota\" · silence <id> \"porquê\""))
+	fmt.Println(dim.Render("colunas: id · últimas 24 h · total.  golytics show <id> · fixed <id> \"nota\" · silence <id> \"porquê\""))
 	return nil
 }
 
@@ -328,7 +332,7 @@ func Command(cfgPath, kind, id, note string) error {
 	}
 	defer s.Close()
 	if _, err := s.Problem(id); err != nil {
-		return fmt.Errorf("problema %s não encontrado (alwaysdevops status)", id)
+		return fmt.Errorf("problema %s não encontrado (golytics status)", id)
 	}
 	if err := s.AddCommand(id, kind, note); err != nil {
 		return err
@@ -356,7 +360,7 @@ func fixOwner(_, cfgPath string) {
 // Silence adds an ignore rule for a fingerprint and reloads the service.
 func Silence(cfgPath, id, why string) error {
 	if why == "" {
-		why = "silenciado com alwaysdevops silence"
+		why = "silenciado com golytics silence"
 	}
 	b, err := os.ReadFile(cfgPath)
 	if err != nil {
@@ -387,7 +391,7 @@ func Silence(cfgPath, id, why string) error {
 		return err
 	}
 	name := strings.TrimSuffix(filepath.Base(cfgPath), ".json")
-	exec.Command("systemctl", "reload", "alwaysdevops@"+name).Run()
+	exec.Command("systemctl", "reload", "golytics@"+name).Run()
 	fmt.Printf("%s [%s] silenciado: %s\n", green.Render("✓"), id, why)
 	return nil
 }
@@ -395,7 +399,7 @@ func Silence(cfgPath, id, why string) error {
 // Logs follows the service's own log.
 func Logs(cfgPath string) error {
 	name := strings.TrimSuffix(filepath.Base(cfgPath), ".json")
-	c := exec.Command("journalctl", "-u", "alwaysdevops@"+name, "-f", "-n", "30", "-o", "cat")
+	c := exec.Command("journalctl", "-u", "golytics@"+name, "-f", "-n", "30", "-o", "cat")
 	c.Stdout, c.Stderr = os.Stdout, os.Stderr
 	return c.Run()
 }

@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MJAZ93/AlwaysDevOPS/internal/triage"
+	"github.com/MJAZ93/Golytics/internal/triage"
 )
 
 // SMTP settings come from the environment (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS,
@@ -31,7 +31,7 @@ type SMTP struct {
 func FromEnv(to []string) (SMTP, error) {
 	s := SMTP{Host: os.Getenv("SMTP_HOST"), Port: os.Getenv("SMTP_PORT"), User: os.Getenv("SMTP_USER"),
 		Pass: os.Getenv("SMTP_PASS"), From: os.Getenv("SMTP_FROM"), To: to, Timeout: 30 * time.Second}
-	if v := os.Getenv("ALWAYSDEVOPS_TO"); v != "" {
+	if v := os.Getenv("GOLYTICS_TO"); v != "" {
 		s.To = strings.Split(v, ",")
 	}
 	if s.Port == "" {
@@ -46,7 +46,7 @@ func FromEnv(to []string) (SMTP, error) {
 	for i, t := range s.To {
 		s.To[i] = strings.TrimSpace(t)
 		if !reEmail.MatchString(s.To[i]) {
-			return s, fmt.Errorf("%q is not an e-mail address (ALWAYSDEVOPS_TO / email.to)", s.To[i])
+			return s, fmt.Errorf("%q is not an e-mail address (GOLYTICS_TO / email.to)", s.To[i])
 		}
 	}
 	return s, nil
@@ -62,7 +62,7 @@ func Build(from string, to []string, m triage.Mail) []byte {
 		at = time.Now()
 	}
 	var b bytes.Buffer
-	fmt.Fprintf(&b, "From: AlwaysDevOPS <%s>\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@alwaysdevops>\r\nMIME-Version: 1.0\r\n",
+	fmt.Fprintf(&b, "From: Golytics <%s>\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@golytics>\r\nMIME-Version: 1.0\r\n",
 		from, strings.Join(to, ", "), mime.QEncoding.Encode("utf-8", m.Subject), at.Format(time.RFC1123Z), boundary)
 	if m.Kind == "urgent" {
 		b.WriteString("X-Priority: 1\r\nImportance: high\r\n")

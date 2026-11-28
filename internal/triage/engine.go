@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MJAZ93/AlwaysDevOPS/internal/config"
-	fp "github.com/MJAZ93/AlwaysDevOPS/internal/fingerprint"
-	"github.com/MJAZ93/AlwaysDevOPS/internal/parse"
-	"github.com/MJAZ93/AlwaysDevOPS/internal/redact"
-	"github.com/MJAZ93/AlwaysDevOPS/internal/source"
+	"github.com/MJAZ93/Golytics/internal/config"
+	fp "github.com/MJAZ93/Golytics/internal/fingerprint"
+	"github.com/MJAZ93/Golytics/internal/parse"
+	"github.com/MJAZ93/Golytics/internal/redact"
+	"github.com/MJAZ93/Golytics/internal/source"
 )
 
 // Mail is one e-mail to send.
@@ -655,7 +655,7 @@ func (e *Engine) Inventory(from, now time.Time) {
 	title := "Inventário inicial"
 	subject := fmt.Sprintf("%s %s — %d problemas encontrados", e.cfg.Email.SubjectPrefix, title, len(blocks))
 	if len(blocks) == 0 {
-		subject = e.cfg.Email.SubjectPrefix + " AlwaysDevOPS ligado — nada para fazer no histórico"
+		subject = e.cfg.Email.SubjectPrefix + " Golytics ligado — nada para fazer no histórico"
 	}
 	e.send(Mail{Kind: "inventory", At: now,
 		Subject: subject,

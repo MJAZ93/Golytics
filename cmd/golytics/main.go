@@ -1,4 +1,4 @@
-// AlwaysDevOPS — reads a project's production logs, triages them and e-mails what needs doing,
+// Golytics — reads a project's production logs, triages them and e-mails what needs doing,
 // each problem ready to paste into a Claude session. It never changes code or the server.
 package main
 
@@ -11,43 +11,52 @@ import (
 	"time"
 	_ "time/tzdata" // timezones even on a server without tzdata
 
-	"github.com/MJAZ93/AlwaysDevOPS/internal/app"
-	"github.com/MJAZ93/AlwaysDevOPS/internal/cli"
-	"github.com/MJAZ93/AlwaysDevOPS/internal/config"
-	"github.com/MJAZ93/AlwaysDevOPS/internal/setup"
+	"github.com/MJAZ93/Golytics/internal/app"
+	"github.com/MJAZ93/Golytics/internal/cli"
+	"github.com/MJAZ93/Golytics/internal/config"
+	"github.com/MJAZ93/Golytics/internal/setup"
 )
 
 var version = "dev"
 
-const usage = `AlwaysDevOPS — vigia os logs de produção e envia por e-mail o que há para fazer.
+const usage = `Golytics — vigia os logs de produção e envia por e-mail o que há para fazer.
+
+  golytics                             menu de gestão (servidores, projectos, problemas)
 
 No seu computador
-  alwaysdevops install SERVIDOR        instala num servidor (SSH) e abre o assistente lá
-  alwaysdevops install SERVIDOR --update   só actualiza o binário e reinicia tudo
-  alwaysdevops on SERVIDOR COMANDO…    corre um comando no servidor (ex.: on edm status)
+  golytics install SERVIDOR        instala num servidor (SSH) e abre o assistente lá
+  golytics install SERVIDOR --update   só actualiza o binário e reinicia tudo
+  golytics on SERVIDOR COMANDO…    corre um comando no servidor (ex.: on edm status)
 
 No servidor
-  sudo alwaysdevops setup              assistente: novo projecto, reconfigurar, actualizar
-  alwaysdevops ls                      projectos neste servidor
-  alwaysdevops status [PROJ]           problemas por estado (aberto, voltou, corrigido…)
-  alwaysdevops show [PROJ] ID          um problema: histórico e o bloco para o Claude
-  alwaysdevops fixed [PROJ] ID [NOTA]  marcar como corrigido (confirma depois do deploy)
-  alwaysdevops reopen [PROJ] ID        reabrir
-  alwaysdevops note [PROJ] ID NOTA     guardar uma nota
-  alwaysdevops silence [PROJ] ID [POR] deixar de avisar sobre este problema
-  alwaysdevops logs [PROJ]             o que o serviço está a fazer
-  alwaysdevops test-email [PROJ]       enviar um e-mail de teste
-  alwaysdevops check [PROJ]            validar a config e correr as sondas uma vez
-  alwaysdevops replay -config F -since 7d [-warmup 2d] [-out DIR]
+  sudo golytics setup              assistente: novo projecto, reconfigurar, actualizar
+  golytics ls                      projectos neste servidor
+  golytics status [PROJ]           problemas por estado (aberto, voltou, corrigido…)
+  golytics show [PROJ] ID          um problema: histórico e o bloco para o Claude
+  golytics fixed [PROJ] ID [NOTA]  marcar como corrigido (confirma depois do deploy)
+  golytics reopen [PROJ] ID        reabrir
+  golytics note [PROJ] ID NOTA     guardar uma nota
+  golytics silence [PROJ] ID [POR] deixar de avisar sobre este problema
+  golytics logs [PROJ]             o que o serviço está a fazer
+  golytics test-email [PROJ]       enviar um e-mail de teste
+  golytics check [PROJ]            validar a config e correr as sondas uma vez
+  golytics replay -config F -since 7d [-warmup 2d] [-out DIR]
                                        o que teria enviado (não envia nada)
-  alwaysdevops run -config F           o serviço (usado pelo systemd)
+  golytics run -config F           o serviço (usado pelo systemd)
 
 PROJ pode ficar de fora quando só há um projecto no servidor.`
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Println(usage)
-		os.Exit(2)
+		if !cli.Interactive() {
+			fmt.Println(usage)
+			os.Exit(2)
+		}
+		if err := cli.Manage(); err != nil {
+			fmt.Fprintln(os.Stderr, "✗ "+err.Error())
+			os.Exit(1)
+		}
+		return
 	}
 	cmd, args := os.Args[1], os.Args[2:]
 	if err := dispatch(cmd, args); err != nil {
@@ -60,12 +69,12 @@ func dispatch(cmd string, args []string) error {
 	switch cmd {
 	case "install":
 		if len(args) < 1 {
-			return fmt.Errorf("alwaysdevops install SERVIDOR")
+			return fmt.Errorf("golytics install SERVIDOR")
 		}
 		return cli.Install(args[0], args[1:])
 	case "on":
 		if len(args) < 2 {
-			return fmt.Errorf("alwaysdevops on SERVIDOR COMANDO…")
+			return fmt.Errorf("golytics on SERVIDOR COMANDO…")
 		}
 		return cli.On(args[0], args[1:])
 	case "setup":
@@ -84,7 +93,7 @@ func dispatch(cmd string, args []string) error {
 		c := fs.String("config", "", "config file")
 		fs.Parse(args)
 		log.SetFlags(0) // journald adds the time
-		log.Printf("AlwaysDevOPS %s", version)
+		log.Printf("Golytics %s", version)
 		return app.Run(*c)
 	case "replay":
 		fs := flag.NewFlagSet("replay", flag.ExitOnError)
@@ -137,7 +146,7 @@ func dispatch(cmd string, args []string) error {
 	case "show", "fixed", "reopen", "note", "silence":
 		proj, id, rest, err := projectAndID(args)
 		if err != nil {
-			return fmt.Errorf("alwaysdevops %s [PROJ] ID: %w", cmd, err)
+			return fmt.Errorf("golytics %s [PROJ] ID: %w", cmd, err)
 		}
 		p, err := cli.Resolve(proj)
 		if err != nil {

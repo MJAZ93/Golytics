@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MJAZ93/AlwaysDevOPS/internal/config"
+	"github.com/MJAZ93/Golytics/internal/config"
 )
 
 func TestPortsOf(t *testing.T) {
@@ -123,7 +123,7 @@ func TestPlanConfigIsValid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(c.Sources) != 3 || len(c.Probes) != 4 || c.StateDir != "/var/lib/alwaysdevops/edm" {
+	if len(c.Sources) != 3 || len(c.Probes) != 4 || c.StateDir != "/var/lib/golytics/edm" {
 		t.Errorf("sources %d probes %d state %s", len(c.Sources), len(c.Probes), c.StateDir)
 	}
 	if !c.Sources[1].OnlyRe.MatchString(`connect() failed while connecting to upstream, client: 1.2.3.4, server: edm.co.mz, request: "GET /"`) ||
@@ -131,7 +131,7 @@ func TestPlanConfigIsValid(t *testing.T) {
 		t.Error("nginx filter")
 	}
 	env := string(p.Env())
-	if !strings.Contains(env, "SMTP_PASS='p a$s'") || !strings.Contains(env, "ALWAYSDEVOPS_TO=a@b.co") {
+	if !strings.Contains(env, "SMTP_PASS='p a$s'") || !strings.Contains(env, "GOLYTICS_TO=a@b.co") {
 		t.Errorf("env:\n%s", env)
 	}
 	p.On = map[string]bool{"journal": true}

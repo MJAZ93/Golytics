@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/MJAZ93/AlwaysDevOPS/internal/source"
+	"github.com/MJAZ93/Golytics/internal/source"
 )
 
 // Sample is one occurrence, already redacted.
@@ -68,7 +68,7 @@ type Deploy struct {
 	At      time.Time `json:"at"`
 }
 
-// Command is an instruction from the CLI (alwaysdevops fixed/reopen/note), applied by the service.
+// Command is an instruction from the CLI (golytics fixed/reopen/note), applied by the service.
 type Command struct {
 	ID      int64
 	Problem string

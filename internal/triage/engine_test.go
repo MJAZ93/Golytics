@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MJAZ93/AlwaysDevOPS/internal/config"
-	"github.com/MJAZ93/AlwaysDevOPS/internal/source"
+	"github.com/MJAZ93/Golytics/internal/config"
+	"github.com/MJAZ93/Golytics/internal/source"
 )
 
 type box struct{ mails []Mail }

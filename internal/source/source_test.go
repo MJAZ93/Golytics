@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MJAZ93/AlwaysDevOPS/internal/config"
+	"github.com/MJAZ93/Golytics/internal/config"
 )
 
 func TestParseJournalJSON(t *testing.T) {

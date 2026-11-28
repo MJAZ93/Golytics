@@ -1,5 +1,5 @@
-/alwaysdevops
+/golytics
 /replay/
 *.env
 state.json
-/internal/embedded/bin/alwaysdevops-*
+/internal/embedded/bin/golytics-*

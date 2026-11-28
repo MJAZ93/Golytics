@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MJAZ93/AlwaysDevOPS/internal/config"
+	"github.com/MJAZ93/Golytics/internal/config"
 )
 
 // Entry is one log record. After joining, Text can hold several lines (a stack, a SQL statement).

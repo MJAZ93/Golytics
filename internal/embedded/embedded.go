@@ -1,7 +1,7 @@
 //go:build !linux
 
 // Package embedded carries the Linux server binaries inside the binary used on the laptop,
-// so `alwaysdevops install HOST` needs nothing else. The Linux build carries none.
+// so `golytics install HOST` needs nothing else. The Linux build carries none.
 package embedded
 
 import "embed"
@@ -11,5 +11,5 @@ var files embed.FS
 
 // Server returns the Linux binary for an architecture ("amd64", "arm64").
 func Server(arch string) ([]byte, error) {
-	return files.ReadFile("bin/alwaysdevops-linux-" + arch)
+	return files.ReadFile("bin/golytics-linux-" + arch)
 }

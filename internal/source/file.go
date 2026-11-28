@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/MJAZ93/AlwaysDevOPS/internal/config"
+	"github.com/MJAZ93/Golytics/internal/config"
 )
 
 // File follows a log file like tail -F (survives logrotate) and replays its rotated copies.

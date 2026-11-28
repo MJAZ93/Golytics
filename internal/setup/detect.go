@@ -1,6 +1,6 @@
 // Package setup is the interactive installer that runs on the server: it finds the app's
 // service, ports, health endpoint, nginx site, database log, backup cron and SMTP settings,
-// asks for the few things it cannot guess, and installs one alwaysdevops@<name> instance.
+// asks for the few things it cannot guess, and installs one golytics@<name> instance.
 package setup
 
 import (
@@ -60,7 +60,7 @@ type PgLog struct {
 }
 
 // systemService matches units that are the system's, not an app.
-var systemService = regexp.MustCompile(`^(systemd-|dbus|cron|ssh|sshd|rsyslog|snapd|nginx|apache2|httpd|caddy|postgresql|mysql|mariadb|redis|memcached|docker|containerd|getty|serial-getty|user@|polkit|udisks|unattended|multipathd|ModemManager|accounts-daemon|irqbalance|qemu-guest|fail2ban|chrony|ntp|alwaysdevops|packagekit|thermald|upower|wpa_supplicant|NetworkManager|cloud-|lxd|atd|php.*-fpm|certbot|exim|postfix|dovecot|named|bind9|ufw|apport|blk-|lvm2|setvtrgb|kmod|console|keyboard|plymouth|mdmonitor|open-vm|vgauth|rtkit|avahi|cups|colord|gdm|switcheroo|power-profiles|haveged|networkd-dispatcher|iscsid|fwupd|smartmontools|containerd|tailscaled|zerotier|wg-quick|netdata|prometheus|node_exporter|grafana|snap\.)`)
+var systemService = regexp.MustCompile(`^(systemd-|dbus|cron|ssh|sshd|rsyslog|snapd|nginx|apache2|httpd|caddy|postgresql|mysql|mariadb|redis|memcached|docker|containerd|getty|serial-getty|user@|polkit|udisks|unattended|multipathd|ModemManager|accounts-daemon|irqbalance|qemu-guest|fail2ban|chrony|ntp|golytics|packagekit|thermald|upower|wpa_supplicant|NetworkManager|cloud-|lxd|atd|php.*-fpm|certbot|exim|postfix|dovecot|named|bind9|ufw|apport|blk-|lvm2|setvtrgb|kmod|console|keyboard|plymouth|mdmonitor|open-vm|vgauth|rtkit|avahi|cups|colord|gdm|switcheroo|power-profiles|haveged|networkd-dispatcher|iscsid|fwupd|smartmontools|containerd|tailscaled|zerotier|wg-quick|netdata|prometheus|node_exporter|grafana|snap\.)`)
 
 // Services lists running units that look like apps, the busiest journals first.
 func Services() ([]Service, error) {

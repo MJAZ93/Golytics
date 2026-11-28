@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/MJAZ93/AlwaysDevOPS/internal/config"
+	"github.com/MJAZ93/Golytics/internal/config"
 )
 
 // Plan is what will be installed: detection plus the answers.
@@ -118,7 +118,7 @@ func (p *Plan) Config() ([]byte, error) {
 		"project":   p.Name,
 		"timezone":  p.Timezone,
 		"daily_at":  p.DailyAt,
-		"state_dir": "/var/lib/alwaysdevops/" + p.Instance, // = StateDirectory of the unit
+		"state_dir": "/var/lib/golytics/" + p.Instance, // = StateDirectory of the unit
 		"email":     obj{"to": []string{}, "subject_prefix": "[" + p.Name + "]"},
 		"sources":   sources,
 		"probes":    probes,
@@ -140,16 +140,16 @@ func (p *Plan) Config() ([]byte, error) {
 	return append(b, '\n'), nil
 }
 
-// Env is the instance's env file: SMTP and recipients (0640 root:alwaysdevops).
+// Env is the instance's env file: SMTP and recipients (0640 root:golytics).
 func (p *Plan) Env() []byte {
 	var b strings.Builder
-	fmt.Fprintf(&b, "# AlwaysDevOPS (%s) — SMTP and recipients; not in the config so the config can live in a repository\n", p.Name)
+	fmt.Fprintf(&b, "# Golytics (%s) — SMTP and recipients; not in the config so the config can live in a repository\n", p.Name)
 	for _, k := range []string{"SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "SMTP_FROM"} {
 		if v := p.SMTP[k]; v != "" {
 			fmt.Fprintf(&b, "%s=%s\n", k, quoteEnv(v))
 		}
 	}
-	fmt.Fprintf(&b, "ALWAYSDEVOPS_TO=%s\n", strings.Join(p.To, ","))
+	fmt.Fprintf(&b, "GOLYTICS_TO=%s\n", strings.Join(p.To, ","))
 	return []byte(b.String())
 }
 

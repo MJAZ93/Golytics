@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/MJAZ93/AlwaysDevOPS/internal/config"
+	"github.com/MJAZ93/Golytics/internal/config"
 )
 
 // Journald reads one systemd unit through journalctl -o json.

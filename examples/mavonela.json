@@ -2,7 +2,7 @@
   "project": "Mavonela",
   "timezone": "Africa/Maputo",
   "daily_at": "07:30",
-  "state_dir": "/var/lib/alwaysdevops/mavonela",
+  "state_dir": "/var/lib/golytics/mavonela",
   "email": {
     "to": [],
     "subject_prefix": "[Mavonela]"

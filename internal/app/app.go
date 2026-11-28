@@ -14,12 +14,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/MJAZ93/AlwaysDevOPS/internal/config"
-	"github.com/MJAZ93/AlwaysDevOPS/internal/mail"
-	"github.com/MJAZ93/AlwaysDevOPS/internal/probe"
-	"github.com/MJAZ93/AlwaysDevOPS/internal/source"
-	"github.com/MJAZ93/AlwaysDevOPS/internal/store"
-	"github.com/MJAZ93/AlwaysDevOPS/internal/triage"
+	"github.com/MJAZ93/Golytics/internal/config"
+	"github.com/MJAZ93/Golytics/internal/mail"
+	"github.com/MJAZ93/Golytics/internal/probe"
+	"github.com/MJAZ93/Golytics/internal/source"
+	"github.com/MJAZ93/Golytics/internal/store"
+	"github.com/MJAZ93/Golytics/internal/triage"
 )
 
 const seedWindow = 7 * 24 * time.Hour
@@ -263,7 +263,7 @@ func Replay(cfgPath string, since, warmup time.Duration, outDir string) error {
 	return db.Save(st)
 }
 
-// applyCommands runs what the CLI left in the commands table (alwaysdevops fixed/reopen/note).
+// applyCommands runs what the CLI left in the commands table (golytics fixed/reopen/note).
 func applyCommands(db *store.Store, eng *triage.Engine) {
 	cmds, err := db.PendingCommands()
 	if err != nil {
@@ -325,8 +325,8 @@ func TestEmail(cfgPath string) error {
 	if err != nil {
 		return err
 	}
-	m := triage.Mail{Kind: "test", At: time.Now(), Subject: cfg.Email.SubjectPrefix + " teste do AlwaysDevOPS",
-		Text: "Se está a ler isto, o AlwaysDevOPS consegue enviar e-mails para " + strings.Join(smtp.To, ", ") + ".\n",
-		HTML: "<p>Se está a ler isto, o AlwaysDevOPS consegue enviar e-mails.</p>"}
+	m := triage.Mail{Kind: "test", At: time.Now(), Subject: cfg.Email.SubjectPrefix + " teste do Golytics",
+		Text: "Se está a ler isto, o Golytics consegue enviar e-mails para " + strings.Join(smtp.To, ", ") + ".\n",
+		HTML: "<p>Se está a ler isto, o Golytics consegue enviar e-mails.</p>"}
 	return smtp.SendRaw(mail.Build(smtp.From, smtp.To, m))
 }

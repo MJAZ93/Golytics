@@ -15,8 +15,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/MJAZ93/AlwaysDevOPS/internal/config"
-	"github.com/MJAZ93/AlwaysDevOPS/internal/triage"
+	"github.com/MJAZ93/Golytics/internal/config"
+	"github.com/MJAZ93/Golytics/internal/triage"
 )
 
 // Run checks every probe on its own timer and sends the results until ctx ends.
@@ -94,7 +94,7 @@ func httpCheck(ctx context.Context, p config.Probe, r *triage.ProbeResult) {
 	c, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	req, _ := http.NewRequestWithContext(c, "GET", p.URL, nil)
-	req.Header.Set("User-Agent", "AlwaysDevOPS")
+	req.Header.Set("User-Agent", "Golytics")
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		r.OK, r.Title, r.Detail = false, "O serviço não responde ("+p.Name+")", err.Error()

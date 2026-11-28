@@ -12,32 +12,32 @@ import (
 )
 
 const (
-	EtcDir  = "/etc/alwaysdevops"
-	BinPath = "/usr/local/bin/alwaysdevops"
-	UnitDst = "/etc/systemd/system/alwaysdevops@.service"
-	User    = "alwaysdevops"
+	EtcDir  = "/etc/golytics"
+	BinPath = "/usr/local/bin/golytics"
+	UnitDst = "/etc/systemd/system/golytics@.service"
+	User    = "golytics"
 )
 
 // Unit is the systemd template: one instance per project, read-only by design.
-const Unit = `# AlwaysDevOPS — one instance per project: alwaysdevops@<name> reads
-# /etc/alwaysdevops/<name>.json (config) and /etc/alwaysdevops/<name>.env (SMTP_*, ALWAYSDEVOPS_TO).
+const Unit = `# Golytics — one instance per project: golytics@<name> reads
+# /etc/golytics/<name>.json (config) and /etc/golytics/<name>.env (SMTP_*, GOLYTICS_TO).
 # It reads logs and sends e-mail; it can write only in its state folder.
 [Unit]
-Description=AlwaysDevOPS — log triage for %i
+Description=Golytics — log triage for %i
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-User=alwaysdevops
-Group=alwaysdevops
+User=golytics
+Group=golytics
 SupplementaryGroups=systemd-journal adm
-EnvironmentFile=/etc/alwaysdevops/%i.env
-ExecStart=/usr/local/bin/alwaysdevops run -config /etc/alwaysdevops/%i.json
+EnvironmentFile=/etc/golytics/%i.env
+ExecStart=/usr/local/bin/golytics run -config /etc/golytics/%i.json
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=always
 RestartSec=10
-StateDirectory=alwaysdevops/%i
+StateDirectory=golytics/%i
 StateDirectoryMode=0750
 NoNewPrivileges=true
 PrivateTmp=true
@@ -62,22 +62,22 @@ type Instance struct {
 	To     string
 }
 
-// Instances lists /etc/alwaysdevops/*.json.
+// Instances lists /etc/golytics/*.json.
 func Instances() []Instance {
 	files, _ := filepath.Glob(filepath.Join(EtcDir, "*.json"))
 	sort.Strings(files)
 	var out []Instance
 	for _, f := range files {
 		name := strings.TrimSuffix(filepath.Base(f), ".json")
-		st, _ := exec.Command("systemctl", "is-active", "alwaysdevops@"+name).Output()
-		out = append(out, Instance{Name: name, Active: strings.TrimSpace(string(st)), To: ReadEnvFile(EnvPath(name))["ALWAYSDEVOPS_TO"]})
+		st, _ := exec.Command("systemctl", "is-active", "golytics@"+name).Output()
+		out = append(out, Instance{Name: name, Active: strings.TrimSpace(string(st)), To: ReadEnvFile(EnvPath(name))["GOLYTICS_TO"]})
 	}
 	return out
 }
 
 func ConfigPath(name string) string { return filepath.Join(EtcDir, name+".json") }
 func EnvPath(name string) string    { return filepath.Join(EtcDir, name+".env") }
-func StateDir(name string) string   { return "/var/lib/alwaysdevops/" + name }
+func StateDir(name string) string   { return "/var/lib/golytics/" + name }
 
 // SMTPElsewhere finds SMTP settings in another instance's env (to reuse on a new project).
 func SMTPElsewhere() (map[string]string, string) {
@@ -107,9 +107,9 @@ type Step struct {
 func InstallSteps(p *Plan, cfg []byte, resetState bool) []Step {
 	name := p.Instance
 	return []Step{
-		{"Utilizador alwaysdevops (só leitura dos logs)", ensureUser},
+		{"Utilizador golytics (só leitura dos logs)", ensureUser},
 		{"Binário em " + BinPath, installSelf},
-		{"Serviço systemd alwaysdevops@.service", func() error {
+		{"Serviço systemd golytics@.service", func() error {
 			if err := os.WriteFile(UnitDst, []byte(Unit), 0o644); err != nil {
 				return err
 			}
@@ -129,27 +129,27 @@ func InstallSteps(p *Plan, cfg []byte, resetState bool) []Step {
 			if !resetState {
 				return nil
 			}
-			exec.Command("systemctl", "stop", "alwaysdevops@"+name).Run()
-			for _, f := range []string{"state.json", "alwaysdevops.db", "alwaysdevops.db-wal", "alwaysdevops.db-shm", "spool"} {
+			exec.Command("systemctl", "stop", "golytics@"+name).Run()
+			for _, f := range []string{"state.json", "golytics.db", "golytics.db-wal", "golytics.db-shm", "spool"} {
 				os.RemoveAll(filepath.Join(StateDir(name), f))
 			}
 			return nil
 		}},
-		{"Ligar e arrancar alwaysdevops@" + name, func() error {
-			if err := run("systemctl", "enable", "alwaysdevops@"+name); err != nil {
+		{"Ligar e arrancar golytics@" + name, func() error {
+			if err := run("systemctl", "enable", "golytics@"+name); err != nil {
 				return err
 			}
-			if err := run("systemctl", "restart", "alwaysdevops@"+name); err != nil {
+			if err := run("systemctl", "restart", "golytics@"+name); err != nil {
 				return err
 			}
 			for i := 0; i < 10; i++ {
 				time.Sleep(500 * time.Millisecond)
-				out, _ := exec.Command("systemctl", "is-active", "alwaysdevops@"+name).Output()
+				out, _ := exec.Command("systemctl", "is-active", "golytics@"+name).Output()
 				if strings.TrimSpace(string(out)) == "active" {
 					return nil
 				}
 			}
-			log, _ := exec.Command("journalctl", "-u", "alwaysdevops@"+name, "-n", "8", "--no-pager", "-o", "cat").Output()
+			log, _ := exec.Command("journalctl", "-u", "golytics@"+name, "-n", "8", "--no-pager", "-o", "cat").Output()
 			return fmt.Errorf("o serviço não ficou activo:\n%s", log)
 		}},
 	}
@@ -210,7 +210,7 @@ func writeFile(path string, b []byte, mode os.FileMode) error {
 	return os.Rename(tmp, path)
 }
 
-// chownGroup gives root:alwaysdevops so the service can read but not write.
+// chownGroup gives root:golytics so the service can read but not write.
 func chownGroup(path string) {
 	exec.Command("chown", "root:"+User, path).Run()
 }
@@ -227,7 +227,7 @@ func run(name string, args ...string) error {
 func RestartAll() []string {
 	var done []string
 	for _, in := range Instances() {
-		if run("systemctl", "restart", "alwaysdevops@"+in.Name) == nil {
+		if run("systemctl", "restart", "golytics@"+in.Name) == nil {
 			done = append(done, in.Name)
 		}
 	}

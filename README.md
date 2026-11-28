@@ -1,4 +1,4 @@
-# AlwaysDevOPS
+# Golytics
 
 Lê os logs de produção de um projecto, faz a triagem e envia por e-mail o que há para fazer. Cada problema vem num bloco **pronto a colar numa sessão do Claude**, onde se investiga e corrige à mão. Acompanha cada problema até estar corrigido: diz «corrigido na versão X» quando o erro deixa de aparecer depois de um deploy, e avisa logo se ele voltar.
 
@@ -9,13 +9,13 @@ Não tem IA, não mexe no código nem no servidor e não lê segredos. Só lê l
 No Mac, uma vez:
 
 ```bash
-git clone git@github.com:MJAZ93/AlwaysDevOPS.git && cd AlwaysDevOPS && make install
+git clone git@github.com:MJAZ93/Golytics.git && cd Golytics && make install
 ```
 
 Depois, para cada servidor (qualquer alias do `~/.ssh/config`):
 
 ```bash
-alwaysdevops install edm
+golytics install edm
 ```
 
 O comando copia o binário por SSH e abre o assistente no servidor. O assistente deteta sozinho:
@@ -33,24 +33,29 @@ Correr outra vez no mesmo servidor serve para acrescentar outro projecto, reconf
 
 ## Usar no dia a dia
 
-Do Mac (`alwaysdevops on SERVIDOR …`) ou no servidor (`alwaysdevops …`):
+O mais fácil é escrever só `golytics`:
+- **No Mac**, abre o menu dos teus servidores (os que instalaste). Daí entras num servidor, instalas noutro ou actualizas todos de uma vez.
+- **No servidor**, abre o menu dos projectos: problemas e acompanhamento, abrir um problema (marcar corrigido, nota, reabrir, silenciar, bloco para o Claude), logs ao vivo, sondas e e-mail de teste. Em listas compridas, `/` procura.
+
+Os mesmos comandos existem soltos, para scripts e para quem prefere escrever.
+Do Mac (`golytics on SERVIDOR …`) ou no servidor (`golytics …`):
 
 ```
-alwaysdevops ls                      projectos no servidor, quantos em aberto, quantos voltaram
-alwaysdevops status [PROJ]           problemas por estado: voltaram · em aberto · à espera · corrigidos
-alwaysdevops show [PROJ] ID          histórico de um problema e o bloco para o Claude
-alwaysdevops fixed [PROJ] ID "nota"  marcar como corrigido: confirma depois do próximo deploy
-alwaysdevops reopen [PROJ] ID        reabrir
-alwaysdevops silence [PROJ] ID "por" deixar de avisar (ruído)
-alwaysdevops logs [PROJ]             o que o serviço está a fazer
-alwaysdevops test-email [PROJ]       e-mail de teste
+golytics ls                      projectos no servidor, quantos em aberto, quantos voltaram
+golytics status [PROJ]           problemas por estado: voltaram · em aberto · à espera · corrigidos
+golytics show [PROJ] ID          histórico de um problema e o bloco para o Claude
+golytics fixed [PROJ] ID "nota"  marcar como corrigido: confirma depois do próximo deploy
+golytics reopen [PROJ] ID        reabrir
+golytics silence [PROJ] ID "por" deixar de avisar (ruído)
+golytics logs [PROJ]             o que o serviço está a fazer
+golytics test-email [PROJ]       e-mail de teste
 ```
 
-Exemplo: `alwaysdevops on testlake status` ou `alwaysdevops on edm show 52cbdcae`.
+Exemplo: `golytics on testlake status` ou `golytics on edm show 52cbdcae`.
 
 ## Acompanhamento
 
-Cada problema (uma «impressão digital») tem um estado, guardado em SQLite (`/var/lib/alwaysdevops/<proj>/alwaysdevops.db`):
+Cada problema (uma «impressão digital») tem um estado, guardado em SQLite (`/var/lib/golytics/<proj>/golytics.db`):
 
 | Estado | Quando |
 |---|---|
@@ -70,21 +75,23 @@ O relatório diário traz a secção «Acompanhamento»: em aberto, à espera, c
    - **p2** (resumo de hora a hora): erros e 5xx, só se forem novos, se voltaram, se deram um pico (5× a média de 7 dias) ou se estão a subir.
    - **daily** (só no relatório diário): SQL lento, pedidos lentos, upstream.
 3. **Incidentes P1**, com um e-mail ao abrir e outro ao fechar: o health falha 3 vezes seguidas, 3 reinícios em 10 min, 5 respostas 502/504 num minuto, disco abaixo do mínimo ou certificado a menos de 3 dias de expirar.
-4. **Relatório diário** à hora escolhida. Chega sempre: se não chegar, o AlwaysDevOPS está em baixo.
+4. **Relatório diário** à hora escolhida. Chega sempre: se não chegar, o Golytics está em baixo.
 5. Antes de guardar ou enviar, o texto é limpo: e-mails, telefones, IPs, tokens, JWT, cabeçalhos `Authorization`/`Cookie` e valores de SQL.
 
 ## No servidor
 
-- Serviço `alwaysdevops@<proj>`, com o utilizador `alwaysdevops` (grupos `systemd-journal` e `adm`), sistema de ficheiros só de leitura, 256 MB e 50% de CPU no máximo.
-- `/etc/alwaysdevops/<proj>.json` é a config (pode viver num repositório) e `/etc/alwaysdevops/<proj>.env` tem o SMTP e os destinatários.
+- Serviço `golytics@<proj>`, com o utilizador `golytics` (grupos `systemd-journal` e `adm`), sistema de ficheiros só de leitura, 256 MB e 50% de CPU no máximo.
+- `/etc/golytics/<proj>.json` é a config (pode viver num repositório) e `/etc/golytics/<proj>.env` tem o SMTP e os destinatários.
 - Se o SMTP falhar, os e-mails ficam em `<estado>/spool` e são reenviados durante 3 dias.
+
+Uma instalação antiga com o nome AlwaysDevOPS passa sozinha para Golytics no próximo `install … --update`, com a config, o estado e o histórico.
 
 ## Desenvolver
 
 ```bash
 make test                     # go vet + testes
 make install                  # binário do Mac com os servidores Linux (amd64 e arm64) lá dentro
-alwaysdevops replay -config x.json -since 7d -warmup 2d -out ./replay   # no servidor: o que teria enviado
+golytics replay -config x.json -since 7d -warmup 2d -out ./replay   # no servidor: o que teria enviado
 ```
 
 ## Limites

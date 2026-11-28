@@ -13,10 +13,10 @@ import (
 
 	_ "modernc.org/sqlite" // pure Go: the binary stays static
 
-	"github.com/MJAZ93/AlwaysDevOPS/internal/triage"
+	"github.com/MJAZ93/Golytics/internal/triage"
 )
 
-const File = "alwaysdevops.db"
+const File = "golytics.db"
 
 type Store struct {
 	db  *sql.DB
@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS commands (
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL);
 `
 
-// Open opens (and creates) dir/alwaysdevops.db.
+// Open opens (and creates) dir/golytics.db.
 func Open(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, err

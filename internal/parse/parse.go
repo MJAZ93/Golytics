@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MJAZ93/AlwaysDevOPS/internal/config"
-	fp "github.com/MJAZ93/AlwaysDevOPS/internal/fingerprint"
-	"github.com/MJAZ93/AlwaysDevOPS/internal/source"
+	"github.com/MJAZ93/Golytics/internal/config"
+	fp "github.com/MJAZ93/Golytics/internal/fingerprint"
+	"github.com/MJAZ93/Golytics/internal/source"
 )
 
 // Kinds. "info" is counted, never reported on its own; "start" and "restart" feed the

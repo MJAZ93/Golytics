@@ -87,7 +87,7 @@ func (e *Engine) pasteFP(f *FP, n int) string {
 		fmt.Fprintf(&b, "\nContexto (linhas à volta do 1.º exemplo, » marca o erro):\n%s\n", indent(strings.Join(f.Context, "\n")))
 	}
 	b.WriteString("\nInvestiga a causa no repositório e propõe uma correção com um teste que reproduza o erro. " +
-		"Se for ruído (causa externa, sem nada a corrigir), diz-me e sugere a regra de ignorar para o AlwaysDevOPS. Não faças deploy.\n")
+		"Se for ruído (causa externa, sem nada a corrigir), diz-me e sugere a regra de ignorar para o Golytics. Não faças deploy.\n")
 	return b.String()
 }
 
@@ -118,7 +118,7 @@ func (e *Engine) renderText(title, window string, blocks []block, intro *string)
 		}
 		b.WriteString("\n")
 	}
-	b.WriteString("— AlwaysDevOPS · para silenciar um problema: acrescente {\"fingerprint\": \"<id>\", \"why\": \"…\"} a \"ignore\" na config e faça systemctl reload.\n")
+	b.WriteString("— Golytics · para silenciar um problema: acrescente {\"fingerprint\": \"<id>\", \"why\": \"…\"} a \"ignore\" na config e faça systemctl reload.\n")
 	return b.String()
 }
 
@@ -152,6 +152,6 @@ func (e *Engine) renderHTML(title, window string, blocks []block, intro *string)
 		}
 		b.WriteString(`</div>`)
 	}
-	b.WriteString(`<div style="color:#888;font-size:12px;margin-top:24px">AlwaysDevOPS · para silenciar um problema, acrescente {"fingerprint": "&lt;id&gt;", "why": "…"} a "ignore" na config e faça systemctl reload.</div></div>`)
+	b.WriteString(`<div style="color:#888;font-size:12px;margin-top:24px">Golytics · para silenciar um problema, acrescente {"fingerprint": "&lt;id&gt;", "why": "…"} a "ignore" na config e faça systemctl reload.</div></div>`)
 	return b.String()
 }

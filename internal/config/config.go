@@ -211,7 +211,7 @@ func (c *Config) finish() error {
 	}
 	c.DailyMin = h*60 + m
 	if c.StateDir == "" {
-		c.StateDir = "/var/lib/alwaysdevops/" + strings.ToLower(c.Project)
+		c.StateDir = "/var/lib/golytics/" + strings.ToLower(c.Project)
 	}
 	if c.Email.SubjectPrefix == "" {
 		c.Email.SubjectPrefix = "[" + c.Project + "]"

@@ -182,7 +182,7 @@ func (e *Engine) followUpSection(from, now time.Time) []string {
 	sort.Slice(open, func(i, j int) bool { return open[i].FirstSeen.Before(open[j].FirstSeen) })
 	for i, f := range open {
 		if i == 5 {
-			l = append(l, fmt.Sprintf("  … e mais %d em aberto (alwaysdevops status)", len(open)-5))
+			l = append(l, fmt.Sprintf("  … e mais %d em aberto (golytics status)", len(open)-5))
 			break
 		}
 		l = append(l, fmt.Sprintf("  • [%s] %s — aberto desde %s (%d×)", f.ID, short(f.Title, 90), f.FirstSeen.In(loc).Format("02/01"), f.Total))

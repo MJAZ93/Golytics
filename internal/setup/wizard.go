@@ -14,9 +14,9 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"golang.org/x/term"
 
-	"github.com/MJAZ93/AlwaysDevOPS/internal/config"
-	"github.com/MJAZ93/AlwaysDevOPS/internal/mail"
-	"github.com/MJAZ93/AlwaysDevOPS/internal/triage"
+	"github.com/MJAZ93/Golytics/internal/config"
+	"github.com/MJAZ93/Golytics/internal/mail"
+	"github.com/MJAZ93/Golytics/internal/triage"
 )
 
 // Options for a run of the wizard; with Yes it asks nothing (scripts, CI).
@@ -43,7 +43,7 @@ var (
 
 func Banner(sub string) string {
 	host, _ := os.Hostname()
-	return box.Render(title.Render("AlwaysDevOPS") + dim.Render("  ·  "+host) + "\n" + sub)
+	return box.Render(title.Render("Golytics") + dim.Render("  ·  "+host) + "\n" + sub)
 }
 
 func interactive() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
@@ -55,7 +55,12 @@ func form(groups ...*huh.Group) *huh.Form {
 // Wizard runs the interactive setup.
 func Wizard(o Options) error {
 	if os.Geteuid() != 0 && !o.DryRun {
-		return errors.New("o setup instala um serviço: corra com sudo (sudo alwaysdevops setup)")
+		return errors.New("o setup instala um serviço: corra com sudo (sudo golytics setup)")
+	}
+	if !o.DryRun {
+		if err := MigrateLegacy(func(s string) { fmt.Printf("  %s %s\n", okMark, s) }); err != nil {
+			return fmt.Errorf("migrar do AlwaysDevOPS: %w", err)
+		}
 	}
 	if o.Update {
 		fmt.Println(Banner("Actualizar"))
@@ -147,7 +152,7 @@ func Wizard(o Options) error {
 	if c, err := config.Load(ConfigPath(p.Instance)); err == nil {
 		p.Name, p.Timezone, p.DailyAt = c.Project, c.Timezone, c.DailyAt
 	}
-	oldTo := ReadEnvFile(EnvPath(p.Instance))["ALWAYSDEVOPS_TO"]
+	oldTo := ReadEnvFile(EnvPath(p.Instance))["GOLYTICS_TO"]
 	emails := o.Email
 	if emails == "" {
 		emails = oldTo
@@ -263,10 +268,10 @@ func Wizard(o Options) error {
 	fmt.Println(box.Render(title.Render("A vigiar "+p.Name) + "\n" +
 		"Nos próximos minutos chega o «Inventário inicial» com o que já está nos logs.\n" +
 		"Depois: urgências na hora, novidades de hora a hora e um relatório às " + p.DailyAt + ".\n\n" +
-		dim.Render("alwaysdevops ls                    ") + "projectos e estado\n" +
-		dim.Render("alwaysdevops status "+pad(p.Instance)) + "problemas e acompanhamento\n" +
-		dim.Render("alwaysdevops logs "+pad(p.Instance)+"  ") + "o que o serviço está a fazer\n" +
-		dim.Render("sudo alwaysdevops setup            ") + "mudar alguma coisa"))
+		dim.Render("golytics ls                    ") + "projectos e estado\n" +
+		dim.Render("golytics status "+pad(p.Instance)) + "problemas e acompanhamento\n" +
+		dim.Render("golytics logs "+pad(p.Instance)+"  ") + "o que o serviço está a fazer\n" +
+		dim.Render("sudo golytics setup            ") + "mudar alguma coisa"))
 	return nil
 }
 
@@ -338,15 +343,15 @@ func sendTest(p *Plan) error {
 	for k, v := range p.SMTP {
 		os.Setenv(k, v)
 	}
-	os.Setenv("ALWAYSDEVOPS_TO", strings.Join(p.To, ","))
+	os.Setenv("GOLYTICS_TO", strings.Join(p.To, ","))
 	s, err := mail.FromEnv(p.To)
 	if err != nil {
 		return err
 	}
 	host, _ := os.Hostname()
-	m := triage.Mail{Kind: "test", At: time.Now(), Subject: "[" + p.Name + "] AlwaysDevOPS ligado em " + host,
-		Text: fmt.Sprintf("O AlwaysDevOPS está a vigiar %s em %s.\nOs avisos vêm para %s.\n", p.Name, host, strings.Join(p.To, ", ")),
-		HTML: fmt.Sprintf("<p>O AlwaysDevOPS está a vigiar <b>%s</b> em %s.</p>", p.Name, host)}
+	m := triage.Mail{Kind: "test", At: time.Now(), Subject: "[" + p.Name + "] Golytics ligado em " + host,
+		Text: fmt.Sprintf("O Golytics está a vigiar %s em %s.\nOs avisos vêm para %s.\n", p.Name, host, strings.Join(p.To, ", ")),
+		HTML: fmt.Sprintf("<p>O Golytics está a vigiar <b>%s</b> em %s.</p>", p.Name, host)}
 	return s.SendRaw(mail.Build(s.From, s.To, m))
 }
 
@@ -393,7 +398,7 @@ func summary(p *Plan) string {
 			on = append(on, "  "+okMark+" "+it.Label)
 		}
 	}
-	return box.Render(title.Render(p.Name) + dim.Render("  →  alwaysdevops@"+p.Instance) + "\n" +
+	return box.Render(title.Render(p.Name) + dim.Render("  →  golytics@"+p.Instance) + "\n" +
 		strings.Join(on, "\n") + "\n\n" +
 		"E-mails: " + strings.Join(p.To, ", ") + " · SMTP " + p.SMTP["SMTP_HOST"] + "\n" +
 		"Relatório diário: " + p.DailyAt + " (" + p.Timezone + ")")
