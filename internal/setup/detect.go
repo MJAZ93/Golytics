@@ -83,6 +83,22 @@ func Services() ([]Service, error) {
 	return list, nil
 }
 
+// InDir keeps the services that run from dir (working directory or binary inside it).
+func InDir(list []Service, dir string) []Service {
+	dir = strings.TrimRight(dir, "/")
+	if dir == "" || dir == "/" || dir == "/root" || dir == "/home" || strings.Count(dir, "/") < 2 && strings.HasPrefix(dir, "/home") {
+		return nil
+	}
+	under := func(p string) bool { return p != "" && (p == dir || strings.HasPrefix(p, dir+"/")) }
+	var out []Service
+	for _, s := range list {
+		if under(s.WorkDir) || under(s.ExecStart) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 // ShowService reads a unit's properties.
 func ShowService(unit string) Service {
 	s := Service{Unit: unit}

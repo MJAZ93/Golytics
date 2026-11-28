@@ -29,6 +29,16 @@ O comando copia o binário por SSH e abre o assistente no servidor. O assistente
 
 Só tens de confirmar o que vigiar e escrever o e-mail. No fim envia um e-mail de teste e, pouco depois, o «Inventário inicial» com o que já está nos logs.
 
+### Ou directamente no servidor
+
+Na pasta onde vive a aplicação:
+
+```bash
+cd /opt/a-minha-app && curl -fsSL https://raw.githubusercontent.com/MJAZ93/Golytics/main/install.sh | sh
+```
+
+Descarrega o binário da última release e abre o mesmo assistente, já com o serviço que corre nessa pasta escolhido. Para só actualizar: `… | sh -s -- --update`. Enquanto o repositório for privado, o servidor precisa de um `GITHUB_TOKEN=…` com leitura do repositório (ou do `gh` com login).
+
 Correr outra vez no mesmo servidor serve para acrescentar outro projecto, reconfigurar um que já lá está ou só atualizar o binário e reiniciar tudo.
 
 ## Usar no dia a dia
@@ -91,6 +101,7 @@ Uma instalação antiga com o nome AlwaysDevOPS passa sozinha para Golytics no p
 ```bash
 make test                     # go vet + testes
 make install                  # binário do Mac com os servidores Linux (amd64 e arm64) lá dentro
+make release TAG=v0.2.0       # publica os binários Linux numa release (para o install.sh)
 golytics replay -config x.json -since 7d -warmup 2d -out ./replay   # no servidor: o que teria enviado
 ```
 

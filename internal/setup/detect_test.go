@@ -152,3 +152,16 @@ func TestParseEmails(t *testing.T) {
 		}
 	}
 }
+
+func TestInDir(t *testing.T) {
+	list := []Service{{Unit: "edm", WorkDir: "/opt/edm"}, {Unit: "api", ExecStart: "/opt/edm-api/bin/api"}, {Unit: "x", WorkDir: "/srv/x"}}
+	if got := InDir(list, "/opt/edm/"); len(got) != 1 || got[0].Unit != "edm" {
+		t.Fatalf("got %v", got)
+	}
+	if got := InDir(list, "/opt/edm-api"); len(got) != 1 || got[0].Unit != "api" {
+		t.Fatalf("got %v", got)
+	}
+	if InDir(list, "/") != nil || InDir(list, "") != nil {
+		t.Fatal("/ and empty must match nothing")
+	}
+}

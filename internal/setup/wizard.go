@@ -26,7 +26,8 @@ type Options struct {
 	Email   string
 	Name    string
 	Yes     bool
-	Update  bool // only replace the binary and restart every instance
+	Update  bool   // only replace the binary and restart every instance
+	Dir     string // the app's folder (install.sh passes $PWD): its service is chosen
 }
 
 var (
@@ -109,11 +110,20 @@ func Wizard(o Options) error {
 		}
 	}
 
+	var services []Service
 	if unit == "" {
-		services, err := Services()
-		if err != nil {
+		var err error
+		if services, err = Services(); err != nil {
 			return err
 		}
+		if here := InDir(services, o.Dir); len(here) == 1 {
+			unit = here[0].Unit
+			fmt.Printf("  %s serviço %s (corre em %s)\n\n", okMark, unit, o.Dir)
+		} else if len(here) > 1 {
+			services = here
+		}
+	}
+	if unit == "" {
 		if len(services) == 0 {
 			return errors.New("não encontrei serviços systemd a correr que pareçam uma aplicação")
 		}

@@ -86,6 +86,7 @@ func dispatch(cmd string, args []string) error {
 		fs.StringVar(&o.Name, "name", "", "project name")
 		fs.BoolVar(&o.Yes, "yes", false, "ask nothing (needs -service and -email)")
 		fs.BoolVar(&o.Update, "update", false, "only update the binary and restart every instance")
+		fs.StringVar(&o.Dir, "dir", "", "the app's folder: watch the service that runs from it")
 		fs.Parse(args)
 		return setup.Wizard(o)
 	case "run":
