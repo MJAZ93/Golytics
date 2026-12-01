@@ -142,6 +142,50 @@ func TestPlanConfigIsValid(t *testing.T) {
 	}
 }
 
+// Transient failures must not reach the mails: a Postgres restart seen from the app's side
+// (gorm logs 57P01/57P03 from every query in flight), network timeouts and nginx refusals while
+// the service restarts. Real errors still go through. Lines are from Mavonela on 01/12/2026.
+func TestPlanIgnoresTransientFailures(t *testing.T) {
+	p := &Plan{Name: "M", Instance: "m", Timezone: "UTC", DailyAt: "07:30",
+		Found: Found{Service: Service{Unit: "m"}, Format: "golog", Markers: []string{"backend/"},
+			Nginx:    &NginxSite{ErrorLog: "/var/log/nginx/error.log", Ports: []int{8080}},
+			Postgres: &PgLog{File: "/var/log/postgresql/x.log", DB: "m"}}}
+	b, err := p.Config()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := config.Parse(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ignored := func(src, text string) bool {
+		for _, g := range c.Ignore {
+			if (g.Source == "" || g.Source == src) && g.Re != nil && g.Re.MatchString(text) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, x := range []struct {
+		src, text string
+		want      bool
+	}{
+		{"app", "backend/cameras/cameras.go:88 failed to connect to `user=m database=m`: 127.0.0.1:5432 (127.0.0.1): server error: FATAL: the database system is starting up (SQLSTATE 57P03)", true},
+		{"app", "backend/cameras/control.go:52 FATAL: terminating connection due to administrator command (SQLSTATE 57P01)", true},
+		{"postgres", "2026-12-01 06:32:28.1 UTC [12] FATAL:  terminating connection due to administrator command", true},
+		{"app", `[batch] Camera 4: photo: Get "https://conector.x/api/foto?canal=4": context deadline exceeded (Client.Timeout exceeded while awaiting headers)`, true},
+		{"app", "dial tcp 10.0.0.9:554: i/o timeout", true},
+		{"nginx", `connect() failed (111: Connection refused) while connecting to upstream, client: 1.2.3.4, request: "GET /"`, true},
+		{"app", "backend/automations/batch.go:84 ERROR: duplicate key value violates unique constraint (SQLSTATE 23505)", false},
+		{"app", "backend/isup/s.go:12 upload failed: bucket not found", false},
+		{"nginx", "upstream timed out (110: Connection timed out) while reading response header from upstream", false},
+	} {
+		if got := ignored(x.src, x.text); got != x.want {
+			t.Errorf("%s %q: ignored=%v want %v", x.src, x.text, got, x.want)
+		}
+	}
+}
+
 func TestParseEmails(t *testing.T) {
 	if got, err := ParseEmails(" a@b.co , c@d.org"); err != nil || len(got) != 2 {
 		t.Errorf("%v %v", got, err)

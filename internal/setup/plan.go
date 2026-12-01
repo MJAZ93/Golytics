@@ -78,7 +78,9 @@ func (p *Plan) Config() ([]byte, error) {
 		sources = append(sources, obj{"name": "nginx", "type": "file", "path": f.Nginx.ErrorLog, "format": "nginx_error", "only": strings.Join(only, "|")})
 		ignore = append(ignore,
 			obj{"match": `readv\(\) failed \(104: Connection reset by peer\) while reading upstream.*request: "POST / `, "why": "scanners que fazem POST / e fecham a ligação"},
-			obj{"match": `upstream prematurely closed connection while reading upstream.*/(events|stream|live|hls|ws|sse)`, "why": "streams cortados quando o serviço reinicia ou o cliente sai"})
+			obj{"match": `upstream prematurely closed connection while reading upstream.*/(events|stream|live|hls|ws|sse)`, "why": "streams cortados quando o serviço reinicia ou o cliente sai"},
+			obj{"match": `connect\(\) failed \(111: Connection refused\) while connecting to upstream`, "source": "nginx",
+				"why": "o serviço a reiniciar (deploy): uma paragem real é apanhada pelo health e pelo ciclo de reinícios"})
 	}
 	if f.Postgres != nil && on("postgres") {
 		who := regexp.QuoteMeta(f.Postgres.DB)
@@ -89,9 +91,16 @@ func (p *Plan) Config() ([]byte, error) {
 		}
 		sources = append(sources, obj{"name": "postgres", "type": "file", "path": f.Postgres.File, "format": "postgres",
 			"only": who + ` |\] (FATAL|PANIC):`})
-		ignore = append(ignore, obj{"match": `FATAL: +(terminating (autovacuum process|connection) due to administrator command|the database system is (shutting down|starting up))`,
-			"source": "postgres", "why": "Postgres a reiniciar: o health e o ciclo de reinícios cobrem uma paragem real"})
 	}
+	// Transient failures are not bugs in the app: a Postgres restart (system updates) shows up in
+	// the Postgres log and again in every query the app had in flight (57P01/57P03), and network
+	// timeouts come from things outside the system (cameras, connectors, external APIs). A real
+	// outage is still caught by the health probe and the restart cycle; slow SQL has its own detector.
+	ignore = append(ignore,
+		obj{"match": `(SQLSTATE 57P0[1-3]|FATAL: +(terminating (autovacuum process|connection) due to administrator command|the database system is (shutting down|starting up|in recovery mode)))`,
+			"why": "Postgres a reiniciar (actualizações do sistema): o health e o ciclo de reinícios cobrem uma paragem real"},
+		obj{"match": `(context deadline exceeded|Client\.Timeout exceeded|i/o timeout|TLS handshake timeout|timed out)`, "source": "app",
+			"why": "timeouts de rede (câmaras, conectores, APIs externas) não são erros do sistema; SQL lento tem detector próprio"})
 	var probes []obj
 	if f.HealthURL != "" && on("health") {
 		h := obj{"name": "health", "type": "http", "url": f.HealthURL, "every": "30s", "fails": 3}

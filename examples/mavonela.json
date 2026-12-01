@@ -51,8 +51,10 @@
   "ignore": [
     { "match": "\\[camera\\] .*(ok|offline|frozen|dark) → (ok|offline|frozen|dark)", "why": "câmaras dos clientes a ir e voltar: o produto já avisa o cliente" },
     { "match": "readv\\(\\) failed \\(104: Connection reset by peer\\) while reading upstream.*request: \"POST / ", "why": "scanners que fazem POST / e fecham a ligação" },
-    { "match": "FATAL: +(terminating (autovacuum process|connection) due to administrator command|the database system is (shutting down|starting up))", "source": "postgres", "why": "Postgres a reiniciar (actualizações do sistema): o health e o ciclo de reinícios já cobrem uma paragem real" },
-    { "match": "upstream prematurely closed connection while reading upstream.*/(events/stream|live|hls)", "why": "streams cortados quando o serviço reinicia ou o cliente sai" }
+    { "match": "(SQLSTATE 57P0[1-3]|FATAL: +(terminating (autovacuum process|connection) due to administrator command|the database system is (shutting down|starting up|in recovery mode)))", "why": "Postgres a reiniciar (actualizações do sistema): o health e o ciclo de reinícios já cobrem uma paragem real" },
+    { "match": "upstream prematurely closed connection while reading upstream.*/(events/stream|live|hls)", "why": "streams cortados quando o serviço reinicia ou o cliente sai" },
+    { "match": "(context deadline exceeded|Client\\.Timeout exceeded|i/o timeout|TLS handshake timeout|timed out)", "source": "app", "why": "timeouts de rede (câmaras, conectores, APIs externas) não são erros do sistema; SQL lento tem detector próprio" },
+    { "match": "connect\\(\\) failed \\(111: Connection refused\\) while connecting to upstream", "source": "nginx", "why": "o serviço a reiniciar (deploy): uma paragem real é apanhada pelo health e pelo ciclo de reinícios" }
   ],
   "policy": {
     "pg_error": "daily",
